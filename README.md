@@ -12,6 +12,10 @@ from declared sources. Inheritance never consumes an earlier image.
 | [minimal](config/products/minimal.yml) | Bootable base, expansion, Ethernet, Wi-Fi, mDNS, SSH, sudo, [recovery AP](docs/network-access.md) and [proxy management](docs/proxy-manager.md) |
 | [full](config/products/full.yml) | GNOME on Xorg, GPU acceleration, CPU isolation, ROS 2 Jazzy, DroneCAN, [local telemetry](docs/modules.md#telemetry-release), OpenCV, Python and C++ tools, Docker, CamIO, hardware media, NPU runtimes, YOLO and LLM tools without weights |
 
+[Tested source b269c2a](docs/status.md) produced both images from empty
+project caches. Both passed offline checks. The full run needed a separate
+host export. Board testing is pending.
+
 Keep device-specific recipes in Git-ignored `config/recipes/local-NAME.yml`.
 They can extend either shared product and add their own applications.
 

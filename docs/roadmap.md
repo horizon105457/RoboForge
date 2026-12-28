@@ -1,5 +1,10 @@
 # Release checks
 
+The [current candidate](status.md) passed offline image checks. Before
+claiming unattended completion, repeat full with a session that captures
+the launcher's final exit status. Board checks and distribution decisions
+are tracked separately.
+
 Record the exact integration commit, component revisions, builder digest
 and skipped tests with each result. Keep credentials and site files out of logs.
 

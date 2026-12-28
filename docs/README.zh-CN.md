@@ -9,6 +9,10 @@ RoboForge 面向机器人实时 Linux 的系统集成与交付。当前预览版
 
 [CM5 整盘验收与换代条件](cm5-acceptance.md) · [板上实时策略配置](cm5-realtime.md)
 
+[冻结源码 b269c2a](status.md) 已在两个独立空缓存目录生成 minimal 与 full 镜像，
+两者均通过离线验证。full 的外层会话中断，原生制镜完成后使用
+`./build.sh finish full` 单独导出。实板启动与外设功能仍待验证。
+
 [阶段验收路线](roadmap.md)列出尚待验证的工作。
 
 [取源说明](cloud-sources.md) · [单机身份与 SSH](identity.md) · [网络恢复](network-access.md) · [主机共享与热点上网](host-sharing.md) · [代理管理](proxy-manager.md) · [本地会话](desktop.md)

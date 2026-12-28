@@ -1,19 +1,62 @@
 # Build status
 
-This is a source candidate for Orange Pi CM5 Base. Start with the
-[build guide](../README.md) and [input list](cloud-sources.md).
+## Frozen source candidate
 
-| Product | Expected contents |
-| --- | --- |
-| [minimal](../config/products/minimal.yml) | Ubuntu Noble ARM64, boot stack, network access and proxy tools |
-| [full](../config/products/full.yml) | Desktop, ROS 2, development tools, hardware media, CamIO, telemetry and inference tools without weights |
+[Integration commit b269c2a](https://github.com/horizon105457/RoboForge/commit/b269c2af4bf0350d98ac0d4a0298f2a13a8579a4)
+is the tested source baseline for Orange Pi CM5 Base, Ubuntu Noble ARM64
+and kernel `6.12.69-rf-rk3588-rt`. Board acceptance and binary redistribution
+review remain open. No prebuilt image is offered here.
 
-Both images at `7fdc302` passed offline verification with independently
-downloaded shallow kernel sources. The minimal build needed a retry after
-a full-history transfer failed. The current fetch changes still require
-end-to-end image and board validation. Check the [distribution
-boundaries](distribution-boundary.md) before fetching vendor inputs.
-Keep [device credentials](identity.md) and generated deliveries private.
+| Product | Installed packages | Cold build | Offline verification |
+| --- | ---: | --- | --- |
+| minimal | 236 | All 205 tasks passed in 35 min | Checksum list and default image check passed |
+| full | 1,616 | Native image completed in about 110 min. Host export was recovered separately. | Checksum list and GNOME image check passed |
 
-See [design decisions](decisions.md), [release checks](roadmap.md)
-and [board checks](cm5-acceptance.md).
+Times describe one Linux host with Docker already available. Both package
+manifests matched their corresponding Wic manifests after sorting. These
+checks do not establish boot, hardware operation or real-time performance.
+
+## Repeating the check
+
+Review [prerequisites and licenses](../README.md#build-prerequisites) and
+[additional inputs](cloud-sources.md#full-build-prerequisites) first.
+Start in a new private parent directory. Use a traversable checkout.
+
+```bash
+git clone https://github.com/horizon105457/RoboForge.git
+cd RoboForge
+git switch --detach b269c2af4bf0350d98ac0d4a0298f2a13a8579a4
+./build.sh test
+./build.sh build minimal
+git clone --no-hardlinks . ../RoboForge-full
+cd ../RoboForge-full
+./build.sh test
+./build.sh build full
+```
+
+Run the [delivery checks](../README.md#build) on each output. In the
+acceptance run each project cache started empty. Neither build used a
+GitHub login, manual kernel prefetch or an earlier image. Both fetched
+one kernel commit automatically. Each host test run passed 127 tests and
+skipped 19 requiring optional package or delivery fixtures.
+
+The full build's outer session exited with status 143 while the original
+container continued. Its captured console log ends at task 482 of 494.
+After native deployment completed, the Wic, bmap and delivery metadata
+were present. `./build.sh finish full` exported that same disk without a
+second build. A normal exit of the full launcher remains unverified.
+Wait for the original job to finish before attempting recovery.
+
+## Inputs and limits
+
+- [CamIO](https://github.com/horizon105457/camio/commit/51c925e326c231130d768670d34461f19a830182),
+  [YOLO](https://github.com/horizon105457/rkrobot-yolo/commit/6c8e1cf6d7a0d98904130f061f338fd4001339f9)
+  and [LLM](https://github.com/horizon105457/rkrobot-llm/commit/0f25a0e60ce251909614e9077123a7c32bde82e6)
+  match the [source and release pins](../config/modules.yml).
+- The [launcher](../build.sh) pins the builder to
+  `ghcr.io/siemens/kas/kas-isar@sha256:48726e0a4f40f98bd7da28410172a9e424f9f7ebea58a59d46f5da95aa5b7842`.
+  [Isar](../kas/base.yml) is pinned to `d8a42c3ad4a68276012f68242b7edbb779de8f39`.
+- Ubuntu repositories are live. Package counts and disk hashes can change.
+  Keep [device identities](identity.md) and complete deliveries private.
+  Follow the [distribution rules](distribution-boundary.md),
+  [release checks](roadmap.md) and [board procedure](cm5-acceptance.md).
