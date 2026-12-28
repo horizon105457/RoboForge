@@ -1,0 +1,6 @@
+# SPDX-License-Identifier: GPL-3.0-or-later
+# Prefer native debs over Ubuntu's <epoch>:1snap<revision> transitions.
+# A final '?' keeps this a glob instead of APT's trailing-star prefix match.
+Package: *:any
+Pin: version *:1snap[0-9]*?
+Pin-Priority: 1

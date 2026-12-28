@@ -1,0 +1,14 @@
+# SPDX-License-Identifier: GPL-3.0-or-later
+extends: [cm5-inference.yml]
+user:
+  groups: [rkrobot-llm]
+features:
+  gstreamer: {plugins: [base, good, bad], tools: true}
+modules:
+  camio:
+    enabled: true
+    install: [rk-camio-full]
+  rkrobot-yolo:
+    enabled: true
+  rkrobot-llm:
+    enabled: true

@@ -1,0 +1,7 @@
+# SPDX-License-Identifier: GPL-3.0-or-later
+# The BootROM loader is outside the GPT. Only BOOT is marked legacy_boot.
+part idbloader --source rawcopy --sourceparams "file=/usr/lib/u-boot/${MACHINE}/idbloader.img" --ondisk mmcblk --no-table --offset 32K --fixed-size 8160K
+part uboot --source rawcopy --sourceparams "file=/usr/lib/u-boot/${MACHINE}/u-boot.itb" --ondisk mmcblk --offset 8192K --fixed-size 8192K --part-name UBOOT
+part /boot --source rootfs --change-directory boot --offset 16384K --fixed-size 256M --active --ondisk mmcblk --fstype=ext4 --label BOOT --part-name BOOT --use-uuid --fspassno 2 --fsoptions "defaults,noatime"
+part / --source rootfs --exclude-path boot/ --offset 278528K --ondisk mmcblk --fstype=ext4 --label ROOTFS --part-name ROOTFS --use-uuid --uuid ${RF_ROOT_PARTUUID} --extra-space 256M --fspassno 1 --fsoptions "defaults,noatime"
+bootloader --ptable gpt

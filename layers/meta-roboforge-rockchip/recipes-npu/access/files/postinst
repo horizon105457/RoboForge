@@ -1,0 +1,19 @@
+#!/bin/sh
+# SPDX-License-Identifier: GPL-3.0-or-later
+set -e
+
+# Device access belongs to the common NPU layer, not to any model application.
+if ! getent group rknpu >/dev/null; then
+    addgroup --system rknpu
+fi
+
+case "$1" in
+    configure|abort-upgrade|abort-remove|abort-deconfigure)
+        if [ -z "${DPKG_ROOT:-}" ] && [ -d /run/systemd/system ]; then
+            udevadm control --reload-rules >/dev/null 2>&1 || true
+            udevadm trigger --subsystem-match=drm --action=change >/dev/null 2>&1 || true
+        fi
+        ;;
+esac
+
+#DEBHELPER#

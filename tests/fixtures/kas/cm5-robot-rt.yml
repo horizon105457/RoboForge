@@ -1,0 +1,15 @@
+# SPDX-License-Identifier: GPL-3.0-or-later
+header:
+  version: 23
+  includes:
+    - repo: roboforge
+      file: kas/minicore.yml
+
+local_conf_header:
+  kernel: |
+    RF_KERNEL_PROFILE = "rt"
+    RF_BOARD_UART1_MUX = "i2c5"
+
+repos:
+  roboforge:
+    path: .

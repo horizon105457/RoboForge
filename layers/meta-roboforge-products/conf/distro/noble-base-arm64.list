@@ -1,0 +1,6 @@
+deb [arch=arm64] http://ports.ubuntu.com/ubuntu-ports noble main
+deb-src [arch=arm64] http://ports.ubuntu.com/ubuntu-ports noble main
+deb [arch=arm64] http://ports.ubuntu.com/ubuntu-ports noble-updates main
+deb-src [arch=arm64] http://ports.ubuntu.com/ubuntu-ports noble-updates main
+deb [arch=arm64] http://ports.ubuntu.com/ubuntu-ports noble-security main
+deb-src [arch=arm64] http://ports.ubuntu.com/ubuntu-ports noble-security main

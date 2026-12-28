@@ -1,0 +1,19 @@
+# Release checks
+
+Record the exact integration commit, component revisions, builder digest
+and skipped tests with each result. Keep credentials and site files out of logs.
+
+1. Review the source tree, licenses, embedded third-party code and notices.
+   Resolve [vendor restrictions](distribution-boundary.md) for each intended use.
+2. Check anonymous access from a clean clone without site files or shared caches.
+   Run `./build.sh test`, then `prepare`, `show` and `plan` for each product
+   through [the launcher](../README.md). Compare selected revisions and release
+   checksums against the [registry](../config/modules.yml).
+3. Build the changed ARM64 packages from the selected sources. Inspect copyright,
+   installed files, dependencies and service defaults. Repeat applicable tests
+   with trusted package fixtures and record remaining skips.
+4. Build minimal and full separately in clean workspaces. Check each delivery
+   with the launcher, compare manifests and verify the boot files, disk layout,
+   expected packages and absence of site inputs or model weights.
+5. Track [board acceptance](cm5-acceptance.md) separately. Review redistribution
+   rights for each artifact before offering any binary download.

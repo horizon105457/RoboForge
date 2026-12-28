@@ -1,0 +1,4 @@
+# SPDX-License-Identifier: GPL-3.0-or-later
+# Match the driver, not the probe-order-dependent card number.
+SUBSYSTEM=="drm", KERNEL=="card[0-9]*", DRIVERS=="RKNPU", GROUP="rknpu", MODE="0660"
+SUBSYSTEM=="drm", KERNEL=="renderD[0-9]*", DRIVERS=="RKNPU", GROUP="rknpu", MODE="0660"

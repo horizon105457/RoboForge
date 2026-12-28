@@ -1,0 +1,14 @@
+# SPDX-License-Identifier: GPL-3.0-or-later
+layers:
+  - layers/meta-roboforge-modules
+  - layers/meta-roboforge-camera
+  - layers/meta-roboforge-ros
+features:
+  multimedia:
+    enabled: true
+  gstreamer:
+    enabled: true
+    hardware: true
+modules:
+  camio: {enabled: true, install: []}
+  scam-ros2: {enabled: true, install: [rkrobot-usb-camera-ros]}

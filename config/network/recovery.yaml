@@ -1,0 +1,8 @@
+# SPDX-License-Identifier: GPL-3.0-or-later
+# Public development AP. Site settings in 90-site.yaml take precedence.
+ap:
+  name: RoboForge-Recovery
+  ssid: RoboForge-robot
+  auth:
+    mode: wpa-psk
+    psk: "12345678"

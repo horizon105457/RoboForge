@@ -1,0 +1,466 @@
+Subject: [PATCH] rga3: release only mapping references imported by a session
+
+--- a/drivers/video/rockchip/rga3/include/rga_drv.h
++++ b/drivers/video/rockchip/rga3/include/rga_drv.h
+@@ -236,7 +236,7 @@
+ 	uint32_t mm_flag;
+ 
+ 	struct kref refcount;
+-	struct rga_session *session;
++	pid_t importer_tgid;
+ 
+ 	/* The scheduler of the mapping */
+ 	struct rga_scheduler_t *scheduler;
+@@ -245,6 +245,7 @@
+ struct rga_scheduler_t;
+ 
+ struct rga_session {
++	struct list_head imports; /* Protected by mm->lock. */
+ 	int id;
+ 
+ 	pid_t tgid;
+--- a/drivers/video/rockchip/rga3/include/rga_mm.h
++++ b/drivers/video/rockchip/rga3/include/rga_mm.h
+@@ -58,7 +58,7 @@
+ 
+ int rga_mm_import_buffer(struct rga_external_buffer *external_buffer,
+ 			 struct rga_session *session);
+-int rga_mm_release_buffer(uint32_t handle);
++int rga_mm_release_buffer(uint32_t handle, struct rga_session *session);
+ int rga_mm_session_release_buffer(struct rga_session *session);
+ 
+ int rga_mm_init(struct rga_mm **session);
+--- a/drivers/video/rockchip/rga3/rga_debugger.c
++++ b/drivers/video/rockchip/rga3/rga_debugger.c
+@@ -273,7 +273,7 @@
+ 	idr_for_each_entry(&mm_session->memory_idr, dump_buffer, id) {
+ 		seq_printf(m, "handle = %d refcount = %d mm_flag = 0x%x	tgid = %d\n",
+ 			   dump_buffer->handle, kref_read(&dump_buffer->refcount),
+-			   dump_buffer->mm_flag, dump_buffer->session->tgid);
++			   dump_buffer->mm_flag, dump_buffer->importer_tgid);
+ 
+ 		switch (dump_buffer->type) {
+ 		case RGA_DMA_BUFFER:
+--- a/drivers/video/rockchip/rga3/rga_drv.c
++++ b/drivers/video/rockchip/rga3/rga_drv.c
+@@ -31,6 +31,7 @@
+ 				      struct rga_session *session)
+ {
+ 	struct rga_external_buffer buffer;
++	int handle;
+ 
+ 	memset(&buffer, 0x0, sizeof(buffer));
+ 	buffer.memory = (unsigned long)dma_buf;
+@@ -39,12 +40,12 @@
+ 	buffer.memory_parm.height = channel_info->vir_h;
+ 	buffer.memory_parm.format = channel_info->format;
+ 
+-	buffer.handle = rga_mm_import_buffer(&buffer, session);
+-	if (buffer.handle == 0) {
++	handle = rga_mm_import_buffer(&buffer, session);
++	if (handle <= 0) {
+ 		rga_err("can not import dma_buf %p\n", dma_buf);
+ 		return -EFAULT;
+ 	}
+-	channel_info->yrgb_addr = buffer.handle;
++	channel_info->yrgb_addr = handle;
+ 
+ 	return 0;
+ }
+@@ -133,6 +134,7 @@
+ 	struct rga_req mpi_cmd;
+ 	unsigned long flags;
+ 	bool need_swap_act = false;
++	u32 src_import = 0, pat_import = 0, dst_import = 0;
+ 
+ 	request_manager = rga_drvdata->pend_request_manager;
+ 
+@@ -216,6 +218,7 @@
+ 			rga_req_err(request, "src channel set buffer handle failed!\n");
+ 			goto err_put_request;
+ 		}
++		src_import = mpi_cmd.src.yrgb_addr;
+ 	}
+ 
+ 	if (mpi_job->dma_buf_src1 != NULL) {
+@@ -226,6 +229,7 @@
+ 			rga_req_err(request, "src1 channel set buffer handle failed!\n");
+ 			goto err_put_request;
+ 		}
++		pat_import = mpi_cmd.pat.yrgb_addr;
+ 	}
+ 
+ 	if (mpi_job->dma_buf_dst != NULL) {
+@@ -236,6 +240,7 @@
+ 			rga_req_err(request, "dst channel set buffer handle failed!\n");
+ 			goto err_put_request;
+ 		}
++		dst_import = mpi_cmd.dst.yrgb_addr;
+ 	}
+ 
+ 	rga_mpi_scale_protect(&mpi_cmd);
+@@ -277,12 +282,12 @@
+ 	}
+ 
+ err_put_request:
+-	if ((mpi_job->dma_buf_src0 != NULL) && (mpi_cmd.src.yrgb_addr > 0))
+-		rga_mm_release_buffer(mpi_cmd.src.yrgb_addr);
+-	if ((mpi_job->dma_buf_src1 != NULL) && (mpi_cmd.pat.yrgb_addr > 0))
+-		rga_mm_release_buffer(mpi_cmd.pat.yrgb_addr);
+-	if ((mpi_job->dma_buf_dst != NULL) && (mpi_cmd.dst.yrgb_addr > 0))
+-		rga_mm_release_buffer(mpi_cmd.dst.yrgb_addr);
++	if (src_import)
++		rga_mm_release_buffer(src_import, request->session);
++	if (pat_import)
++		rga_mm_release_buffer(pat_import, request->session);
++	if (dst_import)
++		rga_mm_release_buffer(dst_import, request->session);
+ 
+ err_release_rwsem:
+ 	up_read(&request->session->release_rwsem);
+@@ -621,6 +626,7 @@
+ 	session->tgid = current->tgid;
+ 	session->pname = kstrdup_quotable_cmdline(current, GFP_KERNEL);
+ 
++	INIT_LIST_HEAD(&session->imports);
+ 	session->last_active = ktime_get();
+ 	session->release = false;
+ 	init_rwsem(&session->release_rwsem);
+@@ -705,7 +711,7 @@
+ 			       rga_get_memory_type_str(external_buffer[i].type),
+ 			       external_buffer[i].type);
+ 
+-			goto err_free_external_buffer;
++			goto rollback_imports;
+ 		}
+ 
+ 		external_buffer[i].handle = ret;
+@@ -717,15 +723,20 @@
+ 		rga_err("rga_buffer_pool external_buffer list copy_to_user failed\n");
+ 		ret = -EFAULT;
+ 
+-		goto err_free_external_buffer;
+-	}
+-
++		goto rollback_imports;
++	}
++
++	goto err_free_external_buffer;
++
++rollback_imports:
++	while (i > 0)
++		rga_mm_release_buffer(external_buffer[--i].handle, session);
+ err_free_external_buffer:
+ 	kfree(external_buffer);
+ 	return ret;
+ }
+ 
+-static long rga_ioctl_release_buffer(unsigned long arg)
++static long rga_ioctl_release_buffer(unsigned long arg, struct rga_session *session)
+ {
+ 	int i;
+ 	int ret = 0;
+@@ -770,7 +781,7 @@
+ 		if (DEBUGGER_EN(MSG))
+ 			rga_log("release buffer handle[%d]\n", external_buffer[i].handle);
+ 
+-		ret = rga_mm_release_buffer(external_buffer[i].handle);
++		ret = rga_mm_release_buffer(external_buffer[i].handle, session);
+ 		if (ret < 0) {
+ 			rga_err("buffer[%d] mm release buffer failed! handle = %d\n",
+ 			       i, external_buffer[i].handle);
+@@ -1102,7 +1113,7 @@
+ 	case RGA_IOC_RELEASE_BUFFER:
+ 		rga_power_enable_all();
+ 
+-		ret = rga_ioctl_release_buffer(arg);
++		ret = rga_ioctl_release_buffer(arg, session);
+ 
+ 		rga_power_disable_all();
+ 
+--- a/drivers/video/rockchip/rga3/rga_mm.c
++++ b/drivers/video/rockchip/rga3/rga_mm.c
+@@ -2266,7 +2266,7 @@
+ 		goto error_free_buffer;
+ 	}
+ 
+-	buffer->session = job->session;
++	buffer->importer_tgid = job->session->tgid;
+ 
+ 	if (DEBUGGER_EN(MM)) {
+ 		rga_job_log(job, "map buffer:\n");
+@@ -2687,6 +2687,14 @@
+ 		rga_mm_unmap_task_info(job, task_buffers, req);
+ 	}
+ }
++
++/* Each successful import owns one mapping reference through its file session.
++ * Jobs hold separate references for the lifetime of their mappings.
++ */
++struct rga_import_ref {
++	struct list_head link;
++	struct rga_internal_buffer *buffer;
++};
+ 
+ /*
+  * rga_mm_import_buffer - Importing external buffer into the RGA driver
+@@ -2701,149 +2709,115 @@
+ int rga_mm_import_buffer(struct rga_external_buffer *external_buffer,
+ 			 struct rga_session *session)
+ {
+-	int ret = 0, new_id;
+-	struct rga_mm *mm;
+-	struct rga_internal_buffer *internal_buffer;
+-	ktime_t timestamp = ktime_get();
+-
+-	mm = rga_drvdata->mm;
+-	if (mm == NULL) {
+-		rga_err("rga mm is null!\n");
++	struct rga_mm *mm = rga_drvdata->mm;
++	struct rga_internal_buffer *buffer, *mapped = NULL;
++	struct rga_import_ref *ref;
++	int ret;
++
++	if (!mm)
+ 		return -EFAULT;
+-	}
++
++	ref = kmalloc(sizeof(*ref), GFP_KERNEL);
++	if (!ref)
++		return -ENOMEM;
+ 
+ 	mutex_lock(&mm->lock);
+-
+-	/* first, Check whether to rga_mm */
+-	internal_buffer = rga_mm_lookup_external(mm, external_buffer, current->mm);
+-	if (!IS_ERR_OR_NULL(internal_buffer)) {
+-		kref_get(&internal_buffer->refcount);
+-
++	buffer = rga_mm_lookup_external(mm, external_buffer, current->mm);
++	if (!buffer) {
+ 		mutex_unlock(&mm->lock);
+-
+-		if (DEBUGGER_EN(MM)) {
+-			rga_buf_log(internal_buffer, "import existing buffer:\n");
+-			rga_mm_dump_buffer(internal_buffer);
+-		}
+-
+-		return internal_buffer->handle;
+-	}
+-
++		mapped = kzalloc(sizeof(*mapped), GFP_KERNEL);
++		if (!mapped) {
++			kfree(ref);
++			return -ENOMEM;
++		}
++		ret = rga_mm_map_buffer(external_buffer, mapped, NULL, true);
++		if (ret < 0) {
++			kfree(mapped);
++			kfree(ref);
++			return ret;
++		}
++
++		mutex_lock(&mm->lock);
++		/* Another importer may have published the same buffer while mapping. */
++		if (external_buffer->type == RGA_DMA_BUFFER) {
++			struct rga_external_buffer key = {
++				.type = RGA_DMA_BUFFER_PTR,
++				.memory = (unsigned long)mapped->dma_buffer[0].dma_buf,
++			};
++
++			buffer = rga_mm_lookup_external(mm, &key, current->mm);
++		} else {
++			buffer = rga_mm_lookup_external(mm, external_buffer, current->mm);
++		}
++	}
++	if (IS_ERR(buffer)) {
++		ret = PTR_ERR(buffer);
++		goto out;
++	}
++	if (buffer) {
++		kref_get(&buffer->refcount);
++	} else {
++		ret = idr_alloc_cyclic(&mm->memory_idr, mapped, 1, 0, GFP_KERNEL);
++		if (ret < 0)
++			goto out;
++		buffer = mapped;
++		mapped = NULL;
++		buffer->handle = ret;
++		buffer->importer_tgid = session->tgid;
++		kref_init(&buffer->refcount);
++		mm->buffer_count++;
++	}
++	ref->buffer = buffer;
++	list_add(&ref->link, &session->imports);
++	ret = buffer->handle;
++out:
+ 	mutex_unlock(&mm->lock);
+-
+-	/* finally, map and cached external_buffer in rga_mm */
+-	internal_buffer = kzalloc(sizeof(struct rga_internal_buffer), GFP_KERNEL);
+-	if (internal_buffer == NULL) {
+-		rga_err("%s alloc internal_buffer error!\n", __func__);
+-		return -ENOMEM;
+-	}
+-
+-	ret = rga_mm_map_buffer(external_buffer, internal_buffer, NULL, true);
++	if (mapped) {
++		rga_mm_unmap_buffer(mapped);
++		kfree(mapped);
++	}
+ 	if (ret < 0)
+-		goto FREE_INTERNAL_BUFFER;
+-
+-	kref_init(&internal_buffer->refcount);
+-	internal_buffer->session = session;
+-
++		kfree(ref);
++	return ret;
++}
++
++static void rga_mm_put_import(struct rga_import_ref *ref)
++{
++	list_del(&ref->link);
++	kref_put(&ref->buffer->refcount, rga_mm_kref_release_buffer);
++	kfree(ref);
++}
++
++int rga_mm_release_buffer(uint32_t handle, struct rga_session *session)
++{
++	struct rga_mm *mm = rga_drvdata->mm;
++	struct rga_import_ref *ref;
++	int ret = -ENOENT;
++
++	if (!mm)
++		return -EFAULT;
+ 	mutex_lock(&mm->lock);
+-	/*
+-	 * Get the user-visible handle using idr. Preload and perform
+-	 * allocation under our spinlock.
+-	 */
+-	idr_preload(GFP_KERNEL);
+-	new_id = idr_alloc_cyclic(&mm->memory_idr, internal_buffer, 1, 0, GFP_NOWAIT);
+-	idr_preload_end();
+-	if (new_id < 0) {
+-		rga_err("internal_buffer alloc id failed!\n");
+-		ret = new_id;
+-
+-		mutex_unlock(&mm->lock);
+-		goto FREE_INTERNAL_BUFFER;
+-	}
+-
+-	internal_buffer->handle = new_id;
+-	mm->buffer_count++;
+-
+-	if (DEBUGGER_EN(MM)) {
+-		rga_buf_log(internal_buffer, "import buffer:\n");
+-		rga_mm_dump_buffer(internal_buffer);
+-	}
+-
++	list_for_each_entry(ref, &session->imports, link) {
++		if (ref->buffer->handle == handle) {
++			rga_mm_put_import(ref);
++			ret = 0;
++			break;
++		}
++	}
+ 	mutex_unlock(&mm->lock);
+-
+-	if (DEBUGGER_EN(TIME))
+-		rga_buf_log(internal_buffer, "import buffer cost %lld us\n",
+-			ktime_us_delta(ktime_get(), timestamp));
+-
+-	return internal_buffer->handle;
+-
+-FREE_INTERNAL_BUFFER:
+-	kfree(internal_buffer);
+-
+ 	return ret;
+ }
+ 
+-int rga_mm_release_buffer(uint32_t handle)
+-{
+-	struct rga_mm *mm;
+-	struct rga_internal_buffer *internal_buffer;
+-	ktime_t timestamp = ktime_get();
+-
+-	mm = rga_drvdata->mm;
+-	if (mm == NULL) {
+-		rga_err("rga mm is null!\n");
++int rga_mm_session_release_buffer(struct rga_session *session)
++{
++	struct rga_mm *mm = rga_drvdata->mm;
++
++	if (!mm)
+ 		return -EFAULT;
+-	}
+-
+ 	mutex_lock(&mm->lock);
+-
+-	/* Find the buffer that has been imported */
+-	internal_buffer = rga_mm_lookup_handle(mm, handle);
+-	if (IS_ERR_OR_NULL(internal_buffer)) {
+-		rga_err("This is not a buffer that has been imported, handle = %d\n", (int)handle);
+-
+-		mutex_unlock(&mm->lock);
+-		return -ENOENT;
+-	}
+-
+-	if (DEBUGGER_EN(MM)) {
+-		rga_buf_log(internal_buffer, "release buffer:\n");
+-		rga_mm_dump_buffer(internal_buffer);
+-	}
+-
+-	kref_put(&internal_buffer->refcount, rga_mm_kref_release_buffer);
+-
+-	if (DEBUGGER_EN(TIME))
+-		rga_log("handle[%d]: release buffer cost %lld us\n",
+-			handle, ktime_us_delta(ktime_get(), timestamp));
+-
+-	mutex_unlock(&mm->lock);
+-
+-	return 0;
+-}
+-
+-int rga_mm_session_release_buffer(struct rga_session *session)
+-{
+-	int i;
+-	struct rga_mm *mm;
+-	struct rga_internal_buffer *buffer;
+-
+-	mm = rga_drvdata->mm;
+-	if (mm == NULL) {
+-		rga_err("rga mm is null!\n");
+-		return -EFAULT;
+-	}
+-
+-	mutex_lock(&mm->lock);
+-
+-	idr_for_each_entry(&mm->memory_idr, buffer, i) {
+-		if (session == buffer->session) {
+-			rga_err("[tgid:%d] Destroy handle[%d] when the user exits\n",
+-			       session->tgid, buffer->handle);
+-			rga_mm_force_releaser_buffer(buffer);
+-		}
+-	}
+-
++	while (!list_empty(&session->imports))
++		rga_mm_put_import(list_first_entry(&session->imports,
++						   struct rga_import_ref, link));
+ 	mutex_unlock(&mm->lock);
+ 	return 0;
+ }
+--- a/drivers/video/rockchip/rga3/include/rga_common.h
++++ b/drivers/video/rockchip/rga3/include/rga_common.h
+@@ -41,9 +41,9 @@
+ 
+ #define rga_buf_log(buf, fmt, args...) \
+ 	pr_info("%-6d %-6d: handle[%d]: " fmt, \
+-	buf->session->tgid, current->pid, buf->handle, ##args)
++	buf->importer_tgid, current->pid, buf->handle, ##args)
+ #define rga_buf_err(buf, fmt, args...) \
+-	pr_err("%-6d %-6d: handle[%d]: " fmt, buf->session->tgid, current->pid, buf->handle, ##args)
++	pr_err("%-6d %-6d: handle[%d]: " fmt, buf->importer_tgid, current->pid, buf->handle, ##args)
+ 
+ #define RGA_GET_PAGE_COUNT(size) (((size) >> PAGE_SHIFT) + (((size) & (~PAGE_MASK)) ? 1 : 0))
+ 

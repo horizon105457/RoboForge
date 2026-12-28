@@ -1,0 +1,187 @@
+# SPDX-License-Identifier: GPL-3.0-or-later
+# Runs inside the image once, after Isar account creation.
+set -eu
+test -f "/usr/share/zoneinfo/$zone"
+ln -sf "../usr/share/zoneinfo/$zone" /etc/localtime
+printf '%s\n' "$zone" >/etc/timezone
+if [ "$locale" != C.UTF-8 ]; then
+    printf '%s UTF-8\n' "$locale" >/etc/locale.gen
+    locale-gen
+fi
+printf 'LANG=%s\n' "$locale" >/etc/locale.conf
+ln -sf ../locale.conf /etc/default/locale
+ln -sf locale.conf /etc/locale
+
+if [ "$network" = 1 ]; then
+    # Netplan tells Ubuntu's NetworkManager to manage Ethernet as well.
+    install -d /etc/netplan /etc/NetworkManager/conf.d
+    (umask 077; printf 'network:\n  version: 2\n  renderer: NetworkManager\n' >/etc/netplan/01-roboforge.yaml)
+    # No local DNS proxy in the minimal image.
+    printf '[main]\ndns=default\nrc-manager=file\n' >/etc/NetworkManager/conf.d/90-roboforge.conf
+    # Sort after Ubuntu's default-wifi-powersave-on.conf.
+    if [ -n "$wifi_powersave" ]; then
+        printf '[connection]\nwifi.powersave=%s\n' "$wifi_powersave" \
+            >/etc/NetworkManager/conf.d/zz-roboforge-wifi.conf
+        NetworkManager --print-config | grep -Fx "wifi.powersave=$wifi_powersave" >/dev/null
+    fi
+    systemctl --no-reload enable NetworkManager.service
+    systemctl --no-reload disable NetworkManager-wait-online.service
+fi
+if [ "$nm_access" = 1 ]; then
+    systemctl --no-reload enable nm-network-config.service nm-network-access.service
+fi
+# Avahi uses the running hostname.
+if [ "$mdns" = 1 ]; then
+    systemctl --no-reload enable avahi-daemon.service
+fi
+if [ "$time_sync" = 1 ]; then
+    # Bound backoff when a board boots offline, then gains an uplink.
+    install -d /etc/systemd/timesyncd.conf.d
+    printf '[Time]\nPollIntervalMaxSec=256\n' >/etc/systemd/timesyncd.conf.d/60-roboforge.conf
+    systemctl --no-reload enable systemd-timesyncd.service
+fi
+# Isar has already created the login account and populated its skeleton.
+# Set ownership explicitly, including the parent of .local/bin.
+if [ -n "$user" ]; then
+    home=$(getent passwd "$user" | cut -d: -f6)
+    test "$home" = "/home/$user" && test -d "$home" || exit 1
+    set -- apps dev data .config .local .local/bin
+    if [ "$models" = 1 ]; then set -- "$@" models; fi
+    (cd "$home" && install -d -m 0700 -o "$user" -g "$(id -gn "$user")" -- "$@")
+fi
+if [ "$linger" = 1 ]; then
+    install -Dm644 /dev/null "/var/lib/systemd/linger/$user"
+fi
+if [ -n "$serial" ]; then
+    unit="serial-getty@$serial.service"
+    install -d "/etc/systemd/system/$unit.d"
+    printf '[Service]\nExecStart=\nExecStart=-/sbin/agetty --autologin %s --keep-baud - $TERM\n' \
+        "$user" >"/etc/systemd/system/$unit.d/60-roboforge.conf"
+    systemctl --no-reload enable "$unit"
+fi
+if [ "$ssh" = 1 ]; then
+    install -d /etc/ssh/sshd_config.d
+    auth=no
+    methods=publickey
+    if [ "$ssh_password" = 1 ]; then
+        auth=yes
+        methods="publickey password"
+    fi
+    cat >/etc/ssh/sshd_config.d/10-roboforge.conf <<SSH
+PermitRootLogin no
+PasswordAuthentication $auth
+KbdInteractiveAuthentication no
+AuthenticationMethods $methods
+AuthorizedKeysFile .ssh/authorized_keys /etc/ssh/authorized_keys/%u
+SSH
+    # Report only a public fingerprint on the trusted physical console.
+    install -d /etc/systemd/system/sshd-regen-keys.service.d
+    cat >/etc/systemd/system/sshd-regen-keys.service.d/60-roboforge.conf <<'UNIT'
+[Service]
+ExecStartPost=/usr/bin/ssh-keygen -E sha256 -lf /etc/ssh/ssh_host_ed25519_key.pub
+StandardOutput=journal+console
+UNIT
+    echo 'HostKey /etc/ssh/ssh_host_ed25519_key' >>/etc/ssh/sshd_config.d/10-roboforge.conf
+    cat >/etc/systemd/system/sshd-regen-keys.service.d/70-device.conf <<'UNIT'
+[Service]
+ExecStart=
+ExecStart=/usr/bin/test -s /etc/ssh/ssh_host_ed25519_key
+UNIT
+    systemctl --no-reload enable sshd-regen-keys.service ssh.socket
+fi
+if [ "$sudo" != disabled ]; then
+    policy=ALL
+    if [ "$sudo" = passwordless ]; then policy="NOPASSWD: ALL"; fi
+    printf '%s ALL=(ALL:ALL) %s\n' "$user" "$policy" >/etc/sudoers.d/90-roboforge
+    chmod 0440 /etc/sudoers.d/90-roboforge
+    visudo -cf /etc/sudoers.d/90-roboforge
+fi
+if [ "$expand" = 1 ]; then
+    # Isar grows the final partition. Skip disks with data behind root.
+    install -d /etc/systemd/system/expand-on-first-boot.service.d
+    cat >/etc/systemd/system/expand-on-first-boot.service.d/root-only.conf <<'GROW'
+[Service]
+ExecCondition=:/bin/sh -ec 'root=$(readlink -f "$(findmnt -nro SOURCE /)"); disk=$(lsblk -ndo PKNAME "$root"); test -n "$disk"; last=$(sfdisk -d "/dev/$disk" | tail -1 | cut -d " " -f1); test "$root" = "$last"'
+GROW
+    systemctl --no-reload enable expand-on-first-boot.service
+fi
+
+# A robot may blank its display but must not suspend during a job.
+install -d /etc/systemd/sleep.conf.d
+printf '[Sleep]\nAllowSuspend=no\nAllowHibernation=no\nAllowHybridSleep=no\nAllowSuspendThenHibernate=no\n' \
+    >/etc/systemd/sleep.conf.d/60-roboforge.conf
+
+if [ -n "$docker_start" ]; then
+    install -d /etc/docker
+    cat >/etc/docker/daemon.json <<'DOCKER'
+{
+  "log-driver": "json-file",
+  "log-opts": {"max-size": "50m", "max-file": "3"},
+  "live-restore": true
+}
+DOCKER
+fi
+case "$docker_start" in
+    1) systemctl --no-reload enable docker.service docker.socket containerd.service ;;
+    0) systemctl --no-reload disable docker.service docker.socket containerd.service ;;
+esac
+target=multi-user.target
+case "$mode" in
+    none)
+        systemctl --no-reload mask getty@tty1.service
+        install -d /etc/systemd/logind.conf.d
+        printf '[Login]\nNAutoVTs=0\nReserveVT=0\n' >/etc/systemd/logind.conf.d/60-roboforge.conf
+        ;;
+    cli)
+        systemctl --no-reload enable getty@tty1.service
+        if [ "$console_login" = 1 ]; then
+            install -d /etc/systemd/system/getty@tty1.service.d
+            printf '[Service]\nExecStart=\nExecStart=-/sbin/agetty --autologin %s --noclear %%I $TERM\n' \
+                "$user" >/etc/systemd/system/getty@tty1.service.d/60-roboforge.conf
+        fi
+        ;;
+    xfce4)
+        target=graphical.target
+        manager=lightdm
+        install -d /etc/lightdm/lightdm.conf.d
+        {
+            echo '[Seat:*]'
+            echo 'greeter-session=lightdm-gtk-greeter'
+            echo 'user-session=xfce'
+            if [ "$desktop_login" = 1 ]; then
+                echo "autologin-user=$user"
+                echo 'autologin-user-timeout=0'
+            fi
+        } >/etc/lightdm/lightdm.conf.d/60-roboforge.conf
+        ;;
+    gnome)
+        target=graphical.target
+        manager=gdm3
+        # Both the login screen and user session request this optional target.
+        systemctl --global --no-reload mask org.gnome.SettingsDaemon.PrintNotifications.target
+        # Keep the GNOME session usable on debug displays without animation overhead.
+        printf '[org.gnome.desktop.interface]\nenable-animations=false\n' \
+            >/usr/share/glib-2.0/schemas/99_roboforge.gschema.override
+        if [ "$desktop_login" = 1 ]; then
+            printf '[org.gnome.desktop.screensaver]\nlock-enabled=false\n' \
+                >>/usr/share/glib-2.0/schemas/99_roboforge.gschema.override
+        fi
+        glib-compile-schemas /usr/share/glib-2.0/schemas
+        {
+            echo '[daemon]'
+            echo 'WaylandEnable=false'
+            echo 'DefaultSession=gnome-xorg.desktop'
+            if [ "$desktop_login" = 1 ]; then
+                echo 'AutomaticLoginEnable=true'
+                echo "AutomaticLogin=$user"
+            fi
+        } >/etc/gdm3/custom.conf
+        ;;
+    *) exit 1 ;;
+esac
+if [ "$target" = graphical.target ]; then
+    test -f "/usr/lib/systemd/system/$manager.service"
+    ln -sf "/usr/lib/systemd/system/$manager.service" /etc/systemd/system/display-manager.service
+    printf '/usr/sbin/%s\n' "$manager" >/etc/X11/default-display-manager
+fi
+systemctl --no-reload set-default "$target"

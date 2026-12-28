@@ -1,0 +1,35 @@
+# SPDX-License-Identifier: GPL-3.0-or-later
+header:
+  version: 23
+build_system: isar-rootless
+machine: rootfs-arm64
+distro: ubuntu-noble
+target: roboforge-rootfs
+
+repos:
+  roboforge:
+    path: .
+    layers:
+      layers/meta-roboforge-core:
+      layers/meta-roboforge-products:
+  isar:
+    url: https://github.com/ilbers/isar.git
+    commit: d8a42c3ad4a68276012f68242b7edbb779de8f39
+    path: cache/isar
+    layers:
+      meta:
+      meta-isar:
+
+local_conf_header:
+  roboforge: |
+    ISAR_ROOTLESS = "1"
+    ISAR_CROSS_COMPILE = "1"
+    BB_NUMBER_THREADS = "2"
+    DL_DIR = "/work/cache/downloads"
+    SSTATE_DIR = "/work/cache/sstate"
+    CCACHE_TOP_DIR = "/work/cache/ccache"
+    BB_SRCREV_POLICY = "clear"
+    BB_STRICT_CHECKSUM = "1"
+    USE_CCACHE = "1"
+    BB_DISKMON_DIRS = "STOPTASKS,/work,20G,100K HALT,/work,10G,50K"
+    ROOTFS_APT_ARGS:append = " --no-install-recommends"

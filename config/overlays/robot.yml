@@ -1,0 +1,26 @@
+# SPDX-License-Identifier: GPL-3.0-or-later
+# Development defaults. Override access policy for deployed robots.
+extends: [development.yml]
+build:
+  target: image
+kernel:
+  preemption: rt
+system:
+  timezone: Asia/Shanghai
+  network:
+    enabled: true
+    wifi: true
+    mdns: true
+    time_sync: true
+  storage:
+    expand_root: true
+user:
+  name: robot
+  password: "robot"
+  sudo: passwordless
+  device_access: true
+  autologin: {console: true, serial: false, desktop: true}
+ssh:
+  enabled: true
+features:
+  docker: {enabled: true, compose: true, autostart: true, user_access: true}

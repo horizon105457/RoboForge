@@ -1,0 +1,11 @@
+# SPDX-License-Identifier: GPL-3.0-or-later
+board: arm64
+modules:
+  telemetry-agent:
+    enabled: true
+    deb:
+      enabled: false
+    source:
+      build: debian
+      branch: main
+      architecture: all

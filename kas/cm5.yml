@@ -1,0 +1,17 @@
+# SPDX-License-Identifier: GPL-3.0-or-later
+header:
+  version: 23
+  includes:
+    - repo: roboforge
+      file: kas/noble.yml
+
+machine: orangepi-cm5-base
+repos:
+  roboforge:
+    path: .
+    layers:
+      layers/meta-roboforge-rockchip:
+
+local_conf_header:
+  kernel: |
+    RF_KERNEL_PROFILE = "standard"

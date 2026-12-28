@@ -1,0 +1,40 @@
+# SPDX-License-Identifier: GPL-3.0-or-later
+# Enabled providers are included in declaration order.
+apt:
+  modes: [empty, binary]
+gstreamer:
+  enabled: false
+  plugins: [base, good]
+  hardware: auto
+  tools: false
+  python: false
+  development: false
+  packages: []
+opencv:
+  enabled: false
+  components: [core, imgproc]
+  python: false
+  development: false
+ros2:
+  provider_layers: [layers/meta-roboforge-ros]
+  enabled: false
+  distribution: jazzy
+  discovery: subnet
+  foxglove: false
+  foxglove_bind: disabled
+  development: false
+  python: false
+  dds:
+    implementations: [fastdds]
+    default: fastdds
+  control: {enabled: false, controllers: false}
+  vision: {cv_bridge: false, image_transport: false}
+docker:
+  enabled: false
+  compose: false
+  autostart: false
+  user_access: false
+desktop:
+  modes: [none, cli, xfce4, gnome]
+  browser: false
+  audio: false

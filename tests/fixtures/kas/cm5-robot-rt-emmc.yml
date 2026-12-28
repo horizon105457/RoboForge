@@ -1,0 +1,14 @@
+# SPDX-License-Identifier: GPL-3.0-or-later
+header:
+  version: 23
+  includes:
+    - repo: roboforge
+      file: tests/fixtures/kas/cm5-robot-rt.yml
+
+local_conf_header:
+  medium: |
+    IMAGE_FSTYPES = "wic"
+
+repos:
+  roboforge:
+    path: .

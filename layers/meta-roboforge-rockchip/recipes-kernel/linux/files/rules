@@ -1,0 +1,13 @@
+#!/usr/bin/make -f
+# SPDX-License-Identifier: GPL-3.0-or-later
+obj := arch/arm64/boot/dts/rockchip
+
+%:
+	dh $@
+
+override_dh_auto_build:
+	gcc -Iscripts/include -o scripts/basic/fixdep scripts/basic/fixdep.c
+	ln -sf /usr/bin/fdtoverlay scripts/dtc/fdtoverlay
+	$(MAKE) -f scripts/Makefile.build srctree=. objtree=. obj=$(obj) \
+		SRCARCH=arm64 CONFIG_ARCH_ROCKCHIP=y CONFIG_DTC_SYMBOLS=y \
+		HOSTCC=gcc DTC=/usr/bin/dtc quiet=quiet_ $(obj)/

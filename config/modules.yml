@@ -1,0 +1,63 @@
+# SPDX-License-Identifier: GPL-3.0-or-later
+modules:
+  dronecan-tool:
+    license: MIT
+    github: horizon105457/dronecan-tool
+    deb:
+      version: "0.2.1"
+      sha256: 8a7f37322d56779d96247d3e60b46b3e76c79518165199560e23a727978266a6
+  nm-network-access:
+    license: MIT
+    github: horizon105457/nm-network-access
+    deb:
+      version: "0.2.0"
+      sha256: 9bfde563781a3b4668ea896443b939759b8977a7ac57c7987885d29c67b18ede
+  proxy-manager:
+    site: {key: proxy, suffix: .conf}
+    license: MIT
+    github: horizon105457/proxy-manager
+    deb:
+      version: "0.2.0"
+      sha256: 019001d1d7cabb3b83b7149c991ce39db4a76fd4a5a61ab53a3ed60531ff3dc4
+  rkrobot-yolo:
+    license: Apache-2.0
+    github: horizon105457/rkrobot-yolo
+    machine: rk3588
+    source:
+      branch: main
+      commit: 6c8e1cf6d7a0d98904130f061f338fd4001339f9
+      build: debian
+      depends: [rockchip-rknn-dev, rockchip-rga-dev, rockchip-npu-access, rkrobot-camera-dev]
+  telemetry-agent:
+    site: {key: telemetry, suffix: .conf}
+    license: MIT
+    github: horizon105457/telemetry-agent
+    deb:
+      version: "0.2.0"
+      sha256: bd07a24fb2ad51259880235d7fec4e080a7639c0481062580fffc87605ca0965
+  camio:
+    license: "GPL-3.0-or-later & Apache-2.0 & LGPL-2.1-or-later"
+    install: [rk-camio-full]
+    machine: rk3588
+    site:
+      key: camio
+      suffix: .yaml
+      network: true
+      requires:
+        - [rk-camio-full]
+        - [rk-camio, rk-camio-preview, rkrobot-scam-source, rk-camio-rga]
+      calibration: rig.yaml
+    github: horizon105457/camio
+    source:
+      branch: main
+      commit: dd449d8313b4e8bb5ff75d400a0d94efb66351b8
+      build: recipe
+  rkrobot-llm:
+    license: Apache-2.0
+    github: horizon105457/rkrobot-llm
+    machine: rk3588
+    source:
+      branch: main
+      commit: 0f25a0e60ce251909614e9077123a7c32bde82e6
+      build: debian
+      depends: [rockchip-rkllm-dev, rockchip-npu-access]

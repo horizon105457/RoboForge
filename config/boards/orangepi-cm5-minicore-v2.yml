@@ -1,0 +1,7 @@
+# SPDX-License-Identifier: GPL-3.0-or-later
+extends: [orangepi-cm5-base.yml]
+kas: kas/minicore.yml
+hardware: {imu: true}
+module_extras:
+  rk-camio-full: [camera-iq-ov13855]
+  rk-camio-csi-isp30: [camera-iq-ov13855]

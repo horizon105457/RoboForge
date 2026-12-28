@@ -1,0 +1,14 @@
+# SPDX-License-Identifier: GPL-3.0-or-later
+gpu:
+  enabled: false
+multimedia:
+  enabled: false
+  codec: true
+  processing: true
+  development: false
+npu:
+  enabled: false
+  rknn: true
+  rkllm: false
+  development: false
+  python: false

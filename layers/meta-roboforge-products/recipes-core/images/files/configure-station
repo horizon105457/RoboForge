@@ -1,0 +1,131 @@
+#!/usr/bin/env python3
+# SPDX-License-Identifier: GPL-3.0-or-later
+"""Install ROS discovery settings and opt-in direct-link services."""
+import ipaddress
+from pathlib import Path
+import shlex
+import subprocess
+import sys
+
+import yaml
+
+
+RIG = "/etc/camio/calibration/vio/rig.yaml"
+DISPATCH = "/etc/NetworkManager/dispatcher.d/85-roboforge-station"
+
+
+def address(value):
+    ip = ipaddress.IPv4Address(value)
+    if not ip.is_private or ip.is_unspecified or ip.is_loopback:
+        raise ValueError("expected a specific private interface address")
+    return str(ip)
+
+
+def vio_address(camera, rig):
+    config = yaml.safe_load(camera)
+    binding = yaml.safe_load(rig)
+    vio = config["vio"]
+    source, stream = vio["source"], vio["stream"]
+    settings = dict(item.split("=", 1) for item in shlex.split(source["properties"]))
+    device = settings["device"]
+    if (config["config_version"] != 3 or vio["enabled"] is not True or stream["enabled"] is not True
+            or source["factory"] != "rkrobotscamsrc" or vio["calibration"] != RIG
+            or not device.startswith(("/dev/v4l/by-path/", "/dev/v4l/by-id/"))
+            or any(c in device for c in "*?[") or binding["device"] != device
+            or binding["instance"] != "vio" or binding["output"] != [3840, 1200, 30, 1]
+            or [settings[k] for k in ("width", "height", "fps-n", "fps-d")] != ["4000", "1200", "30", "1"]):
+        raise ValueError("VIO source and calibration binding disagree")
+    return address(stream["bind_address"])
+
+
+def render(rmw, discovery, bridge, camera=None, rig=None):
+    files, listeners = {}, []
+    if rmw:
+        scope = {"localhost": "LOCALHOST", "subnet": "SUBNET"}[discovery]
+        env = f"RMW_IMPLEMENTATION={rmw}\nROS_AUTOMATIC_DISCOVERY_RANGE={scope}\n"
+        if scope == "LOCALHOST" and rmw == "rmw_cyclonedds_cpp":
+            path = "/etc/ros/cyclonedds-local.xml"
+            files[path] = (
+                b'<CycloneDDS><Domain><General><Interfaces><NetworkInterface name="lo"/></Interfaces>'
+                b'<AllowMulticast>false</AllowMulticast></General></Domain></CycloneDDS>\n')
+            env += f"CYCLONEDDS_URI=file://{path}\n"
+        files["/etc/environment.d/50-ros2.conf"] = env.encode()
+        files["/etc/profile.d/50-ros2.sh"] = (
+            "".join("export " + line + "\n" for line in env.splitlines())
+            + ". /opt/ros/jazzy/setup.sh\n").encode()
+        files["/etc/systemd/system.conf.d/65-roboforge-ros2.conf"] = (
+            "[Manager]\nDefaultEnvironment=" + " ".join(env.splitlines()) + "\n").encode()
+    if bridge != "disabled":
+        if not rmw:
+            raise ValueError("bridge requires ROS")
+        ip = address(bridge)
+        listeners.append((ip, "foxglove-bridge.service"))
+        files["/etc/systemd/system/foxglove-bridge.service"] = f"""[Unit]
+Description=Foxglove ROS 2 observation bridge
+After=network.target
+
+[Service]
+Type=exec
+DynamicUser=yes
+RuntimeDirectory=foxglove-bridge
+Environment=ROS_HOME=/run/foxglove-bridge
+EnvironmentFile=/etc/environment.d/50-ros2.conf
+ExecStart=/bin/bash -c 'source /opt/ros/jazzy/setup.bash && exec /opt/ros/jazzy/lib/foxglove_bridge/foxglove_bridge --ros-args -p address:={ip} -p port:=8765 -p "capabilities:=[connectionGraph]" -p sysinfo:=false -p num_threads:=2 --disable-external-lib-logs'
+Restart=on-failure
+RestartSec=5
+NoNewPrivileges=yes
+ProtectHome=yes
+ProtectSystem=strict
+""".encode()
+    if camera is not None:
+        listeners.append((vio_address(camera, rig), "rk-camio-preview@vio.service"))
+        files["/etc/camio/camera.yaml"] = camera
+        files[RIG] = rig
+        # Give each dynamic user its own GStreamer registry across activations.
+        for unit in ("rk-camio@vio", "rk-camio-preview@vio"):
+            files[f"/etc/systemd/system/{unit}.service.d/60-cache.conf"] = f"""[Service]
+CacheDirectory={unit}
+CacheDirectoryMode=0700
+Environment=HOME=%C/{unit}
+""".encode()
+        files["/etc/systemd/system/rk-camio-preview@vio.service.d/70-restart.conf"] = (
+            b"[Service]\nRestart=on-failure\nRestartSec=5\n")
+    if listeners:
+        # No wait-online or resident polling. Reconcile on any address change.
+        script = """#!/bin/sh
+set -eu
+case "$2" in up|down|dhcp4-change|reapply) ;; *) exit 0 ;; esac
+"""
+        for ip, unit in listeners:
+            script += f"""if ip -o -4 address show to {ip}/32 | grep -q ' inet '; then
+    systemctl --no-block start {unit}
+else
+    systemctl --no-block stop {unit}
+fi
+"""
+        files[DISPATCH] = script.encode()
+    return files
+
+
+def install(root, rmw, discovery, bridge, camera, rig):
+    root = Path(root)
+    inputs = [Path(p).read_bytes() if p else None for p in (camera, rig)]
+    files = render(rmw, discovery, bridge, *inputs)
+    for name, content in files.items():
+        group = "0"
+        mode = "0755" if name == DISPATCH else "0644"
+        if name.startswith("/etc/camio/"):
+            mode = "0640"
+            group = next(row.split(":")[2] for row in (root / "etc/group").read_text().splitlines()
+                         if row.startswith("video:"))
+        subprocess.run(["install", "-D", "-o", "0", "-g", group, "-m", mode, "/dev/stdin",
+                        root / name.lstrip("/")], input=content, check=True)
+    if camera:
+        subprocess.run(["chroot", root, "systemctl", "--no-reload", "enable", "rk-camio@vio.socket"], check=True)
+
+
+if __name__ == "__main__":
+    try:
+        install(*sys.argv[1:])
+    except (yaml.YAMLError, KeyError, ValueError, TypeError, AttributeError):
+        sys.exit("Invalid station settings or mismatched VIO binding")

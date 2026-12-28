@@ -1,0 +1,24 @@
+# SPDX-License-Identifier: GPL-3.0-or-later
+board: orangepi-cm5-base
+build: {target: image}
+kernel: {preemption: rt}
+system:
+  network:
+    enabled: true
+    wifi: true
+    mdns: true
+    time_sync: true
+    nm_network_access:
+      enabled: true
+      config_file: config/network/example.yaml
+  storage: {expand_root: true}
+user:
+  name: robot
+  # Public development credential. Override before network deployment.
+  password: "robot"
+  sudo: passwordless
+  device_access: true
+ssh: {enabled: true}
+modules:
+  proxy-manager:
+    enabled: true

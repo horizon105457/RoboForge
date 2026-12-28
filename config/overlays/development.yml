@@ -1,0 +1,41 @@
+# SPDX-License-Identifier: GPL-3.0-or-later
+features:
+  opencv: {enabled: true, development: true, python: true}
+  ros2:
+    enabled: true
+    distribution: jazzy
+    development: true
+    python: true
+    dds:
+      implementations: [fastdds, cyclonedds]
+      default: cyclonedds
+    control: {enabled: true, controllers: true}
+    vision: {cv_bridge: true, image_transport: true}
+packages:
+  - build-essential
+  - cmake
+  - pkg-config
+  - python3-dev
+  - python3-numpy
+  - python3-venv
+  - libdrm-dev
+  - libeigen3-dev
+  - libgflags-dev
+  - libgoogle-glog-dev
+  - libopengv-dev
+  - libyaml-cpp-dev
+  - libboost-thread-dev
+  - libboost-filesystem-dev
+  - libboost-system-dev
+  - jq
+  - net-tools
+  - gpiod
+  - i2c-tools
+  - mesa-utils
+  - libiio-utils
+  - git
+  - curl
+  - rsync
+  - htop
+  - can-utils
+  - v4l-utils

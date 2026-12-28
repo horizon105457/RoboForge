@@ -1,0 +1,11 @@
+# SPDX-License-Identifier: GPL-3.0-or-later
+layers:
+  - layers/meta-roboforge-modules
+  - layers/meta-roboforge-inference
+features:
+  npu:
+    enabled: true
+    rknn: true
+    rkllm: true
+  multimedia: {enabled: true}
+  gstreamer: {enabled: true, hardware: true}

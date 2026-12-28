@@ -1,0 +1,60 @@
+# RK3588 rknpu vendor driver: Linux 6.12 IOMMU DMA-domain compatibility.
+# Applied by linux-cm5.inc; no upstream equivalent in the vendor tree.
+diff --git a/drivers/rknpu/rknpu_iommu.c b/drivers/rknpu/rknpu_iommu.c
+index 5b5755fc9118..6e553b608683 100644
+--- a/drivers/rknpu/rknpu_iommu.c
++++ b/drivers/rknpu/rknpu_iommu.c
+@@ -11,6 +11,10 @@
+ 
+ #include "rknpu_iommu.h"
+ 
++#if KERNEL_VERSION(6, 10, 0) <= LINUX_VERSION_CODE
++#include "../iommu/dma-iommu.h"
++#endif
++
+ #define RKNPU_SWITCH_DOMAIN_WAIT_TIME_MS 6000
+ 
+ #if KERNEL_VERSION(6, 5, 0) <= LINUX_VERSION_CODE
+@@ -380,7 +384,7 @@ struct iommu_group {
+ 	struct kobject kobj;
+ 	struct kobject *devices_kobj;
+ 	struct list_head devices;
+-#ifdef __ANDROID_COMMON_KERNEL__
++#if defined(__ANDROID_COMMON_KERNEL__) || KERNEL_VERSION(6, 12, 0) <= LINUX_VERSION_CODE
+ 	struct xarray pasid_array;
+ #endif
+ 	struct mutex mutex;
+@@ -486,7 +490,11 @@ int rknpu_iommu_switch_domain(struct rknpu_device *rknpu_dev, int domain_id)
+ 			return -EIO;
+ 		}
+ 		// init domain iova_cookie
+-		iommu_get_dma_cookie(dst_domain);
++		ret = iommu_get_dma_cookie(dst_domain);
++		if (ret) {
++			iommu_domain_free(dst_domain);
++			return ret;
++		}
+ 
+ 		iommu_detach_device(src_domain, rknpu_dev->dev);
+ 		ret = iommu_attach_device(dst_domain, rknpu_dev->dev);
+@@ -504,6 +512,20 @@ int rknpu_iommu_switch_domain(struct rknpu_device *rknpu_dev, int domain_id)
+ 		// iommu dma init domain
+ #if KERNEL_VERSION(6, 10, 0) > LINUX_VERSION_CODE
+ 		iommu_setup_dma_ops(rknpu_dev->dev, 0, 1ULL << 32);
++#else
++		iommu_setup_dma_ops(rknpu_dev->dev);
++		if (!rknpu_dev->dev->dma_iommu) {
++			/* detach restores the still-current default (source) domain. */
++			iommu_detach_device(dst_domain, rknpu_dev->dev);
++			if (iommu_get_domain_for_dev(rknpu_dev->dev) != src_domain) {
++				LOG_DEV_ERROR(rknpu_dev->dev,
++					      "failed to restore source DMA domain\n");
++				return -EIO;
++			}
++			iommu_setup_dma_ops(rknpu_dev->dev);
++			iommu_domain_free(dst_domain);
++			return -EIO;
++		}
+ #endif
+ 
+ 		rknpu_dev->iommu_domain_id = domain_id;

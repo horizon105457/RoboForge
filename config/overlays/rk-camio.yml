@@ -1,0 +1,9 @@
+# SPDX-License-Identifier: GPL-3.0-or-later
+layers:
+  - layers/meta-roboforge-modules
+  - layers/meta-roboforge-camera
+modules:
+  camio:
+    enabled: true
+    install:
+    - rk-camio

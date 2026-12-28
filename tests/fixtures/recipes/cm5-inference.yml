@@ -1,0 +1,12 @@
+# SPDX-License-Identifier: GPL-3.0-or-later
+extends: [cm5-robot.yml, ../../../config/overlays/inference.yml]
+layers:
+  - layers/meta-roboforge-modules
+  - layers/meta-roboforge-inference
+  - layers/meta-roboforge-camera
+modules:
+  camio:
+    enabled: true
+    install:
+    - rk-camio
+    - rk-camio-rga

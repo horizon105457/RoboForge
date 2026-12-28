@@ -1,0 +1,14 @@
+Subject: [PATCH] debian: name the SDK source package
+
+Keep upstream binary packages and dependencies unchanged.
+Upstream-Status: Inappropriate [SDK packaging]
+
+diff --git a/debian/control b/debian/control
+--- a/debian/control
++++ b/debian/control
+@@ -1,4 +1,4 @@
+-Source: mpp
++Source: rockchip-mpp
+ Priority: optional
+ Maintainer: Randy Li <randy.li@rock-chips.com>
+ Build-Depends: debhelper (>= 10), cmake, dh-exec

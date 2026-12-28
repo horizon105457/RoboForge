@@ -1,0 +1,6 @@
+#!/usr/bin/make -f
+include /usr/share/dpkg/default.mk
+%:
+	dh $@ --parallel --buildsystem=cmake
+override_dh_auto_configure:
+	dh_auto_configure -- -DCMAKE_BUILD_TYPE=Release -DCMAKE_SYSTEM_PROCESSOR=aarch64 -DARM_MIX_32_64=ON

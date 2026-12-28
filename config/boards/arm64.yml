@@ -1,0 +1,6 @@
+# SPDX-License-Identifier: GPL-3.0-or-later
+# A userspace target with no bootloader, kernel or device tree.
+kas: kas/noble.yml
+hardware: {}
+features: [layers/meta-roboforge-products/conf/noble-features.yml]
+targets: {rootfs: roboforge-rootfs}

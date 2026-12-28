@@ -1,0 +1,131 @@
+#!/bin/sh
+# SPDX-License-Identifier: GPL-3.0-or-later
+# Test init for a disposable ARM64 VM with a scratch FAT disk.
+set -eu
+[ "$$" = 1 ] && [ -f /fixtures/sync.deb ] || exit 2
+export PATH=/usr/sbin:/usr/bin:/sbin:/bin LC_ALL=C DEBIAN_FRONTEND=noninteractive
+mount -t devtmpfs devtmpfs /dev
+mkdir -p /dev/pts
+mount -t devpts devpts /dev/pts
+mount -t proc proc /proc
+mount -t sysfs sysfs /sys
+exec </dev/console >/dev/console 2>&1
+trap 'echo FAIL-guest; sync; echo o >/proc/sysrq-trigger; sleep 10' EXIT
+if [ -f /nls.ko ]; then insmod /nls.ko; fi
+cd /fixtures
+
+mount_boot() {
+    mount -t vfat -o iocharset=iso8859-1 /dev/vda /boot
+}
+
+pkg=$(dpkg-deb -f A.deb Package)
+hook=$pkg-extlinux
+src=$(dpkg-deb --fsys-tarfile A.deb | tar -tf - | grep '[.]dtb$')
+src=${src#.}
+dst=/boot/${src##*/}
+if cmp -s A.dtb B.dtb; then exit 1; fi
+dpkg --compare-versions "$(dpkg-deb -f A.deb Version)" lt "$(dpkg-deb -f B.deb Version)"
+
+verify() {
+    cmp "$1.dtb" "$src"
+    cmp "$src" "$dst"
+    cmp extlinux.conf /boot/extlinux/extlinux.conf
+    [ "$(dpkg-query -W -f='${Status}' "$hook")" = 'install ok installed' ]
+    [ "$(dpkg-query -W -f='${Version}' "$pkg")" = "$(dpkg-deb -f "$1.deb" Version)" ]
+    [ -z "$(dpkg --audit)" ]
+    set -- "$dst".??????
+    [ ! -e "$1" ]
+    sha256sum "$dst"
+}
+
+expect_failure() {
+    if "$@"; then echo "Unexpected success: $*"; exit 1; fi
+    [ "$(dpkg-query -W -f='${Status}' "$hook")" = 'install ok half-configured' ]
+    dpkg-query -W -f='${Package} ${Status}\n' "$hook"
+}
+
+mount_boot
+mkdir -p /boot/extlinux
+printf 'label test\n    fdt /%s\n' "${dst##*/}" >extlinux.conf
+cp extlinux.conf /boot/extlinux/
+dpkg -i A.deb sync.deb
+verify A
+echo PASS-first-install
+
+dpkg -i B.deb
+verify B
+echo PASS-upgrade
+
+dpkg -i A.deb
+verify A
+echo PASS-downgrade
+
+dpkg -i uart.deb
+verify A
+echo PASS-unselected-variant
+
+dpkg --no-triggers -i B.deb
+cmp A.dtb "$dst"
+cmp B.dtb "$src"
+dpkg --configure -a
+verify B
+echo PASS-pending
+
+umount /boot
+expect_failure dpkg -i A.deb
+[ ! -e "$dst" ]
+mount_boot
+cmp B.dtb "$dst"
+dpkg --configure -a
+verify A
+echo PASS-missing-mount
+
+mount -o remount,ro /boot
+expect_failure dpkg -i B.deb
+cmp A.dtb "$dst"
+mount -o remount,rw /boot
+dpkg --configure -a
+verify B
+echo PASS-read-only
+
+free=$(df -Pk /boot | mawk 'NR==2{print $4}')
+dd if=/dev/zero of=/boot/filler bs=1024 count=$((free - 96)) status=none
+expect_failure dpkg -i A.deb
+cmp B.dtb "$dst"
+truncate -s 0 /boot/filler
+dpkg --configure -a
+verify A
+echo PASS-out-of-space
+
+dpkg -i A.deb
+verify A
+echo PASS-reinstall
+
+mount -o remount,ro /boot
+expect_failure dpkg -i B.deb
+cmp A.dtb "$dst"
+mount -o remount,rw /boot
+dpkg -i A.deb
+dpkg --configure -a
+verify A
+echo PASS-revert-after-failure
+
+apt-get -y install ./B.deb
+verify B
+echo PASS-apt-upgrade
+if apt-get -y install ./A.deb; then exit 1; fi
+verify B
+apt-get -y --allow-downgrades install ./A.deb
+verify A
+echo PASS-apt-downgrade
+
+umount /boot
+mount_boot
+verify A
+umount /boot
+echo PASS-remount
+sync
+trap - EXIT
+echo PASS-guest
+echo o >/proc/sysrq-trigger
+sleep 10

@@ -1,0 +1,99 @@
+#!/usr/bin/python3
+# SPDX-License-Identifier: GPL-3.0-or-later
+"""Report RK3588 NPU device nodes, installed runtime versions and per-core load.
+
+This is a read-only discovery tool. It does not assign cores, change groups or
+load a model; fixed-core policy remains an application/launcher contract.
+"""
+import argparse
+import json
+import os
+import stat
+import subprocess
+from pathlib import Path
+
+RUNTIMES = ("rockchip-rknn-runtime", "rockchip-rkllm")
+DRM = Path("/sys/class/drm")
+DEV_DRM = Path("/dev/dri")
+
+
+def driver_for(node):
+    try:
+        return (node / "device/driver").resolve(strict=True).name
+    except OSError:
+        return None
+
+
+def devices():
+    result = []
+    if not DRM.is_dir():
+        return result
+    for node in sorted(DRM.iterdir()):
+        if not any(node.name.startswith(prefix) and node.name[len(prefix):].isdigit()
+                   for prefix in ("card", "renderD")):
+            continue
+        driver = driver_for(node)
+        if (driver or "").lower() != "rknpu":
+            continue
+        dev = DEV_DRM / node.name
+        item = {"node": str(dev), "exists": dev.exists(), "driver": "rknpu"}
+        if dev.exists():
+            info = dev.stat()
+            item["mode"] = oct(stat.S_IMODE(info.st_mode))
+            item["uid"] = info.st_uid
+            item["gid"] = info.st_gid
+        result.append(item)
+    return result
+
+
+def runtime_versions():
+    # dpkg-query can report installed packages even when another is absent.
+    query = subprocess.run(
+        ["dpkg-query", "-W", "-f=${Package}\t${db:Status-Status}\t${Version}\n", *RUNTIMES],
+        stdout=subprocess.PIPE, stderr=subprocess.DEVNULL, text=True, check=False,
+    )
+    versions = dict.fromkeys(RUNTIMES)
+    for line in query.stdout.splitlines():
+        name, status, version = line.split("\t")
+        if status == "installed":
+            versions[name] = version
+    return versions
+
+
+def core_load():
+    """Return the driver's per-core load text, if debugfs is readable."""
+    path = Path("/sys/kernel/debug/rknpu/load")
+    try:
+        return path.read_text().strip()
+    except OSError:
+        return None
+
+
+def main():
+    parser = argparse.ArgumentParser(description=__doc__)
+    parser.add_argument("--json", action="store_true", help="emit machine-readable JSON")
+    args = parser.parse_args()
+    report = {
+        "devices": devices(),
+        "runtime_versions": runtime_versions(),
+        "core_load": core_load(),
+    }
+    try:
+        report["effective_groups"] = sorted(os.getgroups())
+    except OSError:
+        report["effective_groups"] = []
+    if args.json:
+        print(json.dumps(report, indent=2, sort_keys=True))
+    else:
+        for item in report["devices"]:
+            print(f"{item['node']} driver={item['driver']} exists={item['exists']}"
+                  + (f" mode={item.get('mode')} uid={item.get('uid')} gid={item.get('gid')}"
+                     if item.get("exists") else ""))
+        for package, version in report["runtime_versions"].items():
+            print(f"{package}={version or 'unavailable'}")
+        print(f"core_load={report['core_load'] or 'unavailable'}")
+    return 0 if report["devices"] else 1
+
+
+if __name__ == "__main__":
+    raise SystemExit(main())

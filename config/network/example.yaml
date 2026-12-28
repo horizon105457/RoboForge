@@ -1,0 +1,11 @@
+# SPDX-License-Identifier: GPL-3.0-or-later
+# Public setup hotspot. Prefer ordinary saved networks with default priority 0.
+connections:
+  RoboForge-Setup:
+    type: wifi
+    ssid: RoboForge-Setup
+    autoconnect: true
+    autoconnect_priority: -100
+    auth:
+      mode: wpa-psk
+      psk: "RoboForge123"

@@ -1,0 +1,8 @@
+Source: RoboForge, adapted from npu-access 5dc8099372639a6e49d65ef3ff78a47470c14eda
+
+The device rules, post-install script and diagnostic tool are free software
+under the GNU General Public License, version 3 or (at your option) any
+later version. They are provided without any warranty.
+See /usr/share/common-licenses/GPL-3 for the full license.
+
+License: GPL-3.0-or-later

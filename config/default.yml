@@ -1,0 +1,45 @@
+# SPDX-License-Identifier: GPL-3.0-or-later
+# Select a board in the product. No implicit hardware platform.
+extends: [modules.yml]
+build:
+  target: rootfs
+  tasks: 2
+  jobs: auto
+system:
+  hostname: robot
+  locale: C.UTF-8
+  timezone: UTC
+  network:
+    enabled: false
+    wifi: false
+    networkmanager:
+      wifi_powersave: default
+      profiles: []
+    nm_network_access:
+      enabled: false
+      config_file: null
+    mdns: false
+    time_sync: false
+  storage:
+    expand_root: false
+user:
+  name: ""
+  password_file: null
+  sudo: disabled
+  groups: []
+  device_access: false
+  linger: false
+  autologin:
+    console: false
+    serial: false
+    desktop: false
+ssh:
+  enabled: false
+  authorized_keys: []
+  login_key: null
+  host_key: null
+hardware: {}
+features: {}
+layers: []
+modules: {}
+packages: []

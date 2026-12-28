@@ -1,0 +1,21 @@
+# SPDX-License-Identifier: GPL-3.0-or-later
+header:
+  version: 23
+  includes:
+    - repo: roboforge
+      file: kas/base.yml
+local_conf_header:
+  product: |
+    IMAGE_PREINSTALL:append = " systemd-sysv udev dbus tzdata ca-certificates iproute2 iputils-ping"
+  target_archive: |
+    DISTRO_APT_SOURCES:arm64 = "conf/distro/noble-base-arm64.list"
+  headless: |
+    DISTRO_MM_OPTS:append = " --dpkgopt='path-exclude=/usr/share/man/*' --dpkgopt='path-exclude=/usr/share/info/*'"
+    DISTRO_MM_OPTS:append = " --dpkgopt='path-exclude=/usr/share/doc/*' --dpkgopt='path-include=/usr/share/doc/*/copyright'"
+    RF_LOCALE ??= "C.UTF-8"
+    RF_LOCALE_FILTER = "--dpkgopt='path-exclude=/usr/share/locale/*' --dpkgopt='path-include=/usr/share/locale/locale.alias'"
+    DISTRO_MM_OPTS:append = " ${@d.getVar('RF_LOCALE_FILTER') if d.getVar('RF_LOCALE') == 'C.UTF-8' else ''}"
+
+repos:
+  roboforge:
+    path: .

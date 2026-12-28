@@ -1,0 +1,6 @@
+# SPDX-License-Identifier: GPL-3.0-or-later
+# 512-byte LBAs 64, 16384 and 32768. The first loader is outside the GPT.
+part idbloader --source rawcopy --sourceparams "file=/usr/lib/u-boot/${MACHINE}/idbloader.img" --ondisk mmcblk --no-table --offset 32K --fixed-size 8160K
+part uboot --source rawcopy --sourceparams "file=/usr/lib/u-boot/${MACHINE}/u-boot.itb" --ondisk mmcblk --offset 8192K --fixed-size 8192K --part-name uboot
+part / --source rootfs --offset 16384K --active --ondisk mmcblk --fstype=ext4 --label rootfs --use-uuid --uuid ${RF_ROOT_PARTUUID} --extra-space 256M
+bootloader --ptable gpt

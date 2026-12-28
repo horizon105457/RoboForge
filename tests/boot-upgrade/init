@@ -1,0 +1,104 @@
+#!/bin/sh
+# SPDX-License-Identifier: GPL-3.0-or-later
+# PID 1 on an isolated ARM64 virt machine with a disposable ext4 root.
+set -eu
+[ "$$" = 1 ] && [ -f /fixtures/kernel.deb ] || exit 2
+export PATH=/usr/sbin:/usr/bin:/sbin:/bin LC_ALL=C DEBIAN_FRONTEND=noninteractive
+[ -e /proc/mounts ] || mount -t proc proc /proc
+[ -d /sys/class ] || mount -t sysfs sysfs /sys
+mkdir -p /dev/pts /var/cache/debconf
+[ -c /dev/pts/ptmx ] || mount -t devpts devpts /dev/pts
+exec </dev/console >/dev/console 2>&1
+trap 'echo FAIL-guest; sync; echo o >/proc/sysrq-trigger; sleep 10' EXIT
+cd /fixtures
+main=/boot/extlinux/extlinux.conf
+trial=/boot/extlinux/trial.conf
+prev=/boot/extlinux/previous.conf
+rel=6.12.69-rf-cm5-v2-rt
+board=linux-dtb-orangepi-cm5-minicore-v2-i2c5
+dtb=/usr/lib/linux-image-orangepi-cm5-minicore-v2/rockchip/i2c5/6.12/rk3588s-orangepi-cm5-minicore.dtb
+kernel=linux-image-rf-cm5-v2-6.12-rt
+expect_fail() {
+    if "$@"; then echo "unexpected success: $*"; exit 1; fi
+}
+blocked() {
+    if dpkg --remove "$1" >/tmp/remove.log 2>&1; then exit 1; fi
+    cat /tmp/remove.log
+    grep -F "roboforge-boot: $2 is still in use" /tmp/remove.log
+}
+verify() {
+    grep -Fx "    linux /boot/vmlinux-$2" "$1"
+    grep -Fx "    initrd /boot/initrd.img-$2" "$1"
+    test -s "/lib/modules/$2/modules.dep"
+    test -s "$(sed -n 's/^    fdt //p' "$1")"
+    test -z "$(dpkg --audit)"
+}
+if [ ! -e "$main" ]; then
+    dpkg -i dtb.deb kernel.deb boot.deb
+    roboforge-boot init 6.12 'root=PARTUUID=e675ccd6-f78e-50ca-a6db-bb961763f744 rootwait rw console=ttyAMA0 loglevel=4 init=/init'
+    verify "$main" "$rel"
+    grep -Fx "    fdt $dtb" "$main"
+    cp "$main" /fixtures/original
+    sha256sum "$dtb" >dtb.sum
+    dpkg -i dtb2.deb
+    expect_fail sha256sum -c --status dtb.sum
+    dpkg -i dtb.deb
+    sha256sum -c dtb.sum
+    cmp original "$main"
+    echo PASS-dtb
+    for p in revision.deb kernel.deb; do
+        dpkg -i "$p"
+        verify "$main" "$rel"
+        cmp original "$main"
+        test "$(dpkg-query -W -f='${Version}' "$kernel")" = "$(dpkg-deb -f "$p" Version)"
+    done
+    echo PASS-same-release
+    blocked "$kernel" "$rel"
+    blocked "$board-6.12" "$board-6.12"
+    verify "$main" "$rel"
+    echo PASS-removal
+    dpkg -i virt31.deb
+    expect_fail roboforge-boot trial 6.8
+    test ! -e "$trial"
+    dpkg -i virt-dtb.deb
+    initrd=/boot/initrd.img-6.8.0-31-generic
+    mv "$initrd" /boot/saved-initrd
+    cp "/boot/initrd.img-$rel" "$initrd"
+    expect_fail roboforge-boot trial 6.8
+    test ! -e "$trial"
+    mv -f /boot/saved-initrd "$initrd"
+    roboforge-boot trial 6.8
+    verify "$trial" 6.8.0-31-generic
+    cmp original "$main"
+    dpkg -i virt155.deb
+    verify "$trial" 6.8.0-155-generic
+    test ! -e /boot/initrd.img-6.8.0-31-generic
+    expect_fail roboforge-boot confirm
+    cmp original "$main"
+    dpkg -i virt31.deb
+    verify "$trial" 6.8.0-31-generic
+    test ! -e /boot/initrd.img-6.8.0-155-generic
+    cmp original "$main"
+    verify "$main" "$rel"
+    echo PASS-coexist
+elif [ -s "$trial" ]; then
+    test "$(uname -r)" = 6.8.0-31-generic
+    roboforge-boot confirm
+    verify "$main" 6.8.0-31-generic
+    verify "$prev" "$rel"
+    test ! -e "$trial"
+    blocked "$kernel" "$rel"
+    roboforge-boot rollback
+    cmp original "$main"
+    verify "$main" "$rel"
+    echo PASS-confirm-rollback
+else
+    exit 1
+fi
+roboforge-boot status
+sync
+mount -o remount,ro /
+trap - EXIT
+echo PASS-guest
+echo o >/proc/sysrq-trigger
+sleep 10

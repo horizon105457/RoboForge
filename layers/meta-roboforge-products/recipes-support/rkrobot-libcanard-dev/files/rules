@@ -1,0 +1,22 @@
+#!/usr/bin/make -f
+# SPDX-License-Identifier: GPL-3.0-or-later
+include /usr/share/dpkg/architecture.mk
+include /usr/share/dpkg/buildflags.mk
+
+prefix = debian/rkrobot-libcanard-dev/usr
+headers = $(prefix)/include/rkrobot-libcanard
+
+%:
+	dh $@
+
+override_dh_auto_build:
+	$(DEB_HOST_GNU_TYPE)-gcc $(CPPFLAGS) $(CFLAGS) -std=c11 -fPIC -Ilibcanard -c libcanard/canard.c
+	$(DEB_HOST_GNU_TYPE)-gcc $(CPPFLAGS) $(CFLAGS) -std=gnu11 -fPIC -Ilibcanard -c libcanard/drivers/socketcan/socketcan.c
+	$(DEB_HOST_GNU_TYPE)-ar rcs libcanard.a canard.o socketcan.o
+
+override_dh_auto_install:
+	install -Dm644 libcanard.a $(prefix)/lib/$(DEB_HOST_MULTIARCH)/libcanard.a
+	install -d $(headers)/canard
+	install -m644 libcanard/canard.h libcanard/drivers/socketcan/socketcan.h $(headers)/
+	install -m644 libcanard/canard/*.h $(headers)/canard/
+	cd DSDL && find uavcan -type f -name '*.uavcan' -exec install -Dm644 {} ../$(prefix)/share/rkrobot-libcanard/dsdl/{} \;

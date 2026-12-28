@@ -1,0 +1,465 @@
+ICM45686: expose accel and angular velocity from one FIFO slot as one IIO scan.
+
+--- a/drivers/iio/imu/inv_icm45600/Makefile
++++ b/drivers/iio/imu/inv_icm45600/Makefile
+@@ -1,7 +1,7 @@
+ # SPDX-License-Identifier: GPL-2.0-or-later
+ 
+ obj-$(CONFIG_INV_ICM45600) += inv-icm45600.o
+-inv-icm45600-y += inv_icm45600_core.o
++inv-icm45600-y += inv_icm45600_core.o inv_icm45686_frame.o
+ inv-icm45600-y += inv_icm45600_buffer.o
+ inv-icm45600-y += inv_icm45600_gyro.o
+ inv-icm45600-y += inv_icm45600_accel.o
+--- a/drivers/iio/imu/inv_icm45600/inv_icm45600.h
++++ b/drivers/iio/imu/inv_icm45600/inv_icm45600.h
+@@ -155,6 +155,7 @@
+ 	struct iio_mount_matrix orientation;
+ 	struct inv_icm45600_conf conf;
+ 	struct inv_icm45600_suspended suspended;
++	struct iio_dev *frame;
+ 	struct iio_dev *indio_gyro;
+ 	struct iio_dev *indio_accel;
+ 	const struct inv_icm45600_chip_info *chip_info;
+@@ -374,6 +375,12 @@
+ 				const struct inv_icm45600_chip_info *chip_info,
+ 				bool reset, inv_icm45600_bus_setup bus_setup);
+ 
++extern const struct iio_chan_spec inv_icm45600_gyro_channels[];
++extern const struct iio_chan_spec inv_icm45600_accel_channels[];
++extern const struct iio_info inv_icm45600_gyro_info;
++extern const struct iio_info inv_icm45600_accel_info;
++int inv_icm45600_frame_init(struct inv_icm45600_state *st);
++
+ struct iio_dev *inv_icm45600_gyro_init(struct inv_icm45600_state *st);
+ 
+ int inv_icm45600_gyro_parse_fifo(struct iio_dev *indio_dev);
+--- a/drivers/iio/imu/inv_icm45600/inv_icm45600_accel.c
++++ b/drivers/iio/imu/inv_icm45600/inv_icm45600_accel.c
+@@ -19,6 +19,14 @@
+ 
+ #include "inv_icm45600_buffer.h"
+ #include "inv_icm45600.h"
++
++static struct inv_icm45600_sensor_state *inv_icm45600_accel_state(struct iio_dev *dev)
++{
++	struct inv_icm45600_state *st = iio_device_get_drvdata(dev);
++	struct inv_icm45600_sensor_state *sensor = iio_priv(dev);
++
++	return st && st->frame == dev ? sensor + 1 : sensor;
++}
+ 
+ enum inv_icm45600_accel_scan {
+ 	INV_ICM45600_ACCEL_SCAN_X,
+@@ -60,7 +68,7 @@
+ 		.ext_info = _ext_info,					\
+ 	}
+ 
+-static const struct iio_chan_spec inv_icm45600_accel_channels[] = {
++const struct iio_chan_spec inv_icm45600_accel_channels[] = {
+ 	INV_ICM45600_ACCEL_CHAN(IIO_MOD_X, INV_ICM45600_ACCEL_SCAN_X,
+ 				inv_icm45600_accel_ext_infos),
+ 	INV_ICM45600_ACCEL_CHAN(IIO_MOD_Y, INV_ICM45600_ACCEL_SCAN_Y,
+@@ -95,7 +103,7 @@
+ 					       const unsigned long *scan_mask)
+ {
+ 	struct inv_icm45600_state *st = iio_device_get_drvdata(indio_dev);
+-	struct inv_icm45600_sensor_state *accel_st = iio_priv(indio_dev);
++	struct inv_icm45600_sensor_state *accel_st = inv_icm45600_accel_state(indio_dev);
+ 	struct inv_icm45600_sensor_conf conf = INV_ICM45600_SENSOR_CONF_KEEP_VALUES;
+ 	unsigned int fifo_en = 0;
+ 	unsigned int sleep = 0;
+@@ -157,7 +165,7 @@
+ 					  int *val)
+ {
+ 	struct inv_icm45600_state *st = iio_device_get_drvdata(indio_dev);
+-	struct inv_icm45600_sensor_state *accel_st = iio_priv(indio_dev);
++	struct inv_icm45600_sensor_state *accel_st = inv_icm45600_accel_state(indio_dev);
+ 	struct device *dev = regmap_get_device(st->map);
+ 	unsigned int reg;
+ 	int ret;
+@@ -220,7 +228,7 @@
+ 					 int *val, int *val2)
+ {
+ 	struct inv_icm45600_state *st = iio_device_get_drvdata(indio_dev);
+-	struct inv_icm45600_sensor_state *accel_st = iio_priv(indio_dev);
++	struct inv_icm45600_sensor_state *accel_st = inv_icm45600_accel_state(indio_dev);
+ 	unsigned int idx;
+ 
+ 	idx = st->conf.accel.fs;
+@@ -238,7 +246,7 @@
+ 					  int val, int val2)
+ {
+ 	struct inv_icm45600_state *st = iio_device_get_drvdata(indio_dev);
+-	struct inv_icm45600_sensor_state *accel_st = iio_priv(indio_dev);
++	struct inv_icm45600_sensor_state *accel_st = inv_icm45600_accel_state(indio_dev);
+ 	struct device *dev = regmap_get_device(st->map);
+ 	unsigned int idx;
+ 	struct inv_icm45600_sensor_conf conf = INV_ICM45600_SENSOR_CONF_KEEP_VALUES;
+@@ -327,7 +335,7 @@
+ static int _inv_icm45600_accel_write_odr(struct iio_dev *indio_dev, int odr)
+ {
+ 	struct inv_icm45600_state *st = iio_device_get_drvdata(indio_dev);
+-	struct inv_icm45600_sensor_state *accel_st = iio_priv(indio_dev);
++	struct inv_icm45600_sensor_state *accel_st = inv_icm45600_accel_state(indio_dev);
+ 	struct inv_sensors_timestamp *ts = &accel_st->ts;
+ 	struct inv_icm45600_sensor_conf conf = INV_ICM45600_SENSOR_CONF_KEEP_VALUES;
+ 	int ret;
+@@ -568,7 +576,7 @@
+ 					 const int **vals,
+ 					 int *type, int *length, long mask)
+ {
+-	struct inv_icm45600_sensor_state *accel_st = iio_priv(indio_dev);
++	struct inv_icm45600_sensor_state *accel_st = inv_icm45600_accel_state(indio_dev);
+ 
+ 	if (chan->type != IIO_ACCEL)
+ 		return -EINVAL;
+@@ -671,7 +679,7 @@
+ 	return st->fifo.nb.accel;
+ }
+ 
+-static const struct iio_info inv_icm45600_accel_info = {
++const struct iio_info inv_icm45600_accel_info = {
+ 	.read_raw = inv_icm45600_accel_read_raw,
+ 	.read_avail = inv_icm45600_accel_read_avail,
+ 	.write_raw = inv_icm45600_accel_write_raw,
+@@ -698,7 +706,7 @@
+ 	indio_dev = devm_iio_device_alloc(dev, sizeof(*accel_st));
+ 	if (!indio_dev)
+ 		return ERR_PTR(-ENOMEM);
+-	accel_st = iio_priv(indio_dev);
++	accel_st = inv_icm45600_accel_state(indio_dev);
+ 
+ 	accel_st->scales = st->chip_info->accel_scales;
+ 	accel_st->scales_len = st->chip_info->accel_scales_len * 2;
+@@ -742,7 +750,7 @@
+ int inv_icm45600_accel_parse_fifo(struct iio_dev *indio_dev)
+ {
+ 	struct inv_icm45600_state *st = iio_device_get_drvdata(indio_dev);
+-	struct inv_icm45600_sensor_state *accel_st = iio_priv(indio_dev);
++	struct inv_icm45600_sensor_state *accel_st = inv_icm45600_accel_state(indio_dev);
+ 	struct inv_sensors_timestamp *ts = &accel_st->ts;
+ 	ssize_t i, size;
+ 	unsigned int no;
+--- a/drivers/iio/imu/inv_icm45600/inv_icm45600_buffer.c
++++ b/drivers/iio/imu/inv_icm45600/inv_icm45600_buffer.c
+@@ -181,6 +181,12 @@
+ 	u32 period_gyro, period_accel, period;
+ 	u32 latency_gyro, latency_accel, latency;
+ 
++	if (st->frame) {
++		st->buffer.u16 = cpu_to_le16(1);
++		return regmap_bulk_write(st->map, INV_ICM45600_REG_FIFO_WATERMARK,
++					 &st->buffer.u16, sizeof(st->buffer.u16));
++	}
++
+ 	/* Compute sensors latency, depending on sensor watermark and odr. */
+ 	wm_gyro = inv_icm45600_wm_truncate(st->fifo.watermark.gyro, packet_size,
+ 					   st->fifo.period);
+@@ -360,6 +366,22 @@
+ 	unsigned int sleep;
+ 	int ret;
+ 
++	if (indio_dev == st->frame) {
++		int accel_ret;
++
++		sleep = 0;
++		scoped_guard(mutex, &st->lock) {
++			ret = _inv_icm45600_buffer_postdisable(st, INV_ICM45600_SENSOR_GYRO,
++							      &st->fifo.watermark.gyro, &sleep);
++			accel_ret = _inv_icm45600_buffer_postdisable(st, INV_ICM45600_SENSOR_ACCEL,
++								    &st->fifo.watermark.accel, &sleep);
++		}
++		if (sleep)
++			msleep(sleep);
++		pm_runtime_put_autosuspend(dev);
++		return ret ?: accel_ret;
++	}
++
+ 	if (indio_dev == st->indio_gyro) {
+ 		sensor = INV_ICM45600_SENSOR_GYRO;
+ 		watermark = &st->fifo.watermark.gyro;
+@@ -439,6 +461,9 @@
+ 	if (ret)
+ 		return ret;
+ 
++	if (st->frame)
++		return 0;
++
+ 	for (i = 0; i < st->fifo.count; i += size) {
+ 		size = inv_icm45600_fifo_decode_packet(&st->fifo.data[i], &accel, &gyro,
+ 						       &temp, &timestamp, &odr);
+@@ -455,7 +480,41 @@
+ 	return 0;
+ }
+ 
+-int inv_icm45600_buffer_fifo_parse(struct inv_icm45600_state *st)
++/* CM5 ICM45686 uses fixed 16-byte FIFO slots. Preserve the slot boundary
++ * even when an axis contains the invalid sentinel.
++ */
++static int inv_icm45686_push_frames(struct inv_icm45600_state *st)
++{
++	const struct inv_icm45600_fifo_2sensors_packet *packets = (void *)st->fifo.data;
++	size_t count = st->fifo.count / sizeof(*packets);
++	unsigned int period = inv_icm45600_odr_to_period(st->conf.gyro.odr);
++	size_t i;
++
++	for (i = 0; i < count; i++) {
++		const struct inv_icm45600_fifo_2sensors_packet *p = &packets[i];
++		struct {
++			struct inv_icm45600_fifo_sensor_data accel, gyro;
++			s16 temp;
++			aligned_s64 timestamp;
++		} scan = {};
++		s64 time = st->timestamp.gyro - (s64)(count - 1 - i) * period;
++
++		if (p->header != (INV_ICM45600_FIFO_HEADER_ACCEL |
++				  INV_ICM45600_FIFO_HEADER_GYRO | BIT(3)))
++			continue;
++		if (p->accel.x == cpu_to_le16(0x8000) || p->accel.y == cpu_to_le16(0x8000) ||
++		    p->accel.z == cpu_to_le16(0x8000) || p->gyro.x == cpu_to_le16(0x8000) ||
++		    p->gyro.y == cpu_to_le16(0x8000) || p->gyro.z == cpu_to_le16(0x8000))
++			continue;
++		scan.accel = p->accel;
++		scan.gyro = p->gyro;
++		scan.temp = p->temp * 64;
++		iio_push_to_buffers_with_timestamp(st->frame, &scan, time);
++	}
++	return 0;
++}
++
++static int inv_icm45600_push_separate(struct inv_icm45600_state *st)
+ {
+ 	struct inv_icm45600_sensor_state *gyro_st = iio_priv(st->indio_gyro);
+ 	struct inv_icm45600_sensor_state *accel_st = iio_priv(st->indio_accel);
+@@ -488,6 +547,11 @@
+ 	return 0;
+ }
+ 
++int inv_icm45600_buffer_fifo_parse(struct inv_icm45600_state *st)
++{
++	return st->frame ? inv_icm45686_push_frames(st) : inv_icm45600_push_separate(st);
++}
++
+ int inv_icm45600_buffer_hwfifo_flush(struct inv_icm45600_state *st,
+ 				     unsigned int count)
+ {
+--- a/drivers/iio/imu/inv_icm45600/inv_icm45600_core.c
++++ b/drivers/iio/imu/inv_icm45600/inv_icm45600_core.c
+@@ -562,6 +562,11 @@
+ {
+ 	struct inv_icm45600_state *st = _data;
+ 
++	if (st->frame) {
++		st->timestamp.gyro = iio_get_time_ns(st->frame);
++		return IRQ_WAKE_THREAD;
++	}
++
+ 	st->timestamp.gyro = iio_get_time_ns(st->indio_gyro);
+ 	st->timestamp.accel = iio_get_time_ns(st->indio_accel);
+ 
+@@ -769,13 +774,19 @@
+ 	if (ret)
+ 		return ret;
+ 
+-	st->indio_gyro = inv_icm45600_gyro_init(st);
+-	if (IS_ERR(st->indio_gyro))
+-		return PTR_ERR(st->indio_gyro);
+-
+-	st->indio_accel = inv_icm45600_accel_init(st);
+-	if (IS_ERR(st->indio_accel))
+-		return PTR_ERR(st->indio_accel);
++	if (chip_info == &inv_icm45686_chip_info) {
++		ret = inv_icm45600_frame_init(st);
++		if (ret)
++			return ret;
++	} else {
++		st->indio_gyro = inv_icm45600_gyro_init(st);
++		if (IS_ERR(st->indio_gyro))
++			return PTR_ERR(st->indio_gyro);
++
++		st->indio_accel = inv_icm45600_accel_init(st);
++		if (IS_ERR(st->indio_accel))
++			return PTR_ERR(st->indio_accel);
++	}
+ 
+ 	ret = inv_icm45600_irq_init(st, irq, irq_type, open_drain);
+ 	if (ret)
+@@ -850,12 +861,15 @@
+ 
+ 		/* Restore FIFO data streaming. */
+ 		if (st->fifo.on) {
+-			struct inv_icm45600_sensor_state *gyro_st = iio_priv(st->indio_gyro);
+-			struct inv_icm45600_sensor_state *accel_st = iio_priv(st->indio_accel);
+ 			unsigned int val;
+ 
+-			inv_sensors_timestamp_reset(&gyro_st->ts);
+-			inv_sensors_timestamp_reset(&accel_st->ts);
++			if (!st->frame) {
++				struct inv_icm45600_sensor_state *gyro = iio_priv(st->indio_gyro);
++				struct inv_icm45600_sensor_state *accel = iio_priv(st->indio_accel);
++
++				inv_sensors_timestamp_reset(&gyro->ts);
++				inv_sensors_timestamp_reset(&accel->ts);
++			}
+ 			val = FIELD_PREP(INV_ICM45600_FIFO_CONFIG0_MODE_MASK,
+ 					 INV_ICM45600_FIFO_CONFIG0_MODE_STREAM);
+ 			ret = regmap_update_bits(st->map, INV_ICM45600_REG_FIFO_CONFIG0,
+--- a/drivers/iio/imu/inv_icm45600/inv_icm45600_gyro.c
++++ b/drivers/iio/imu/inv_icm45600/inv_icm45600_gyro.c
+@@ -60,7 +60,7 @@
+ 		.ext_info = _ext_info,					\
+ 	}
+ 
+-static const struct iio_chan_spec inv_icm45600_gyro_channels[] = {
++const struct iio_chan_spec inv_icm45600_gyro_channels[] = {
+ 	INV_ICM45600_GYRO_CHAN(IIO_MOD_X, INV_ICM45600_GYRO_SCAN_X,
+ 			       inv_icm45600_gyro_ext_infos),
+ 	INV_ICM45600_GYRO_CHAN(IIO_MOD_Y, INV_ICM45600_GYRO_SCAN_Y,
+@@ -683,7 +683,7 @@
+ 	return st->fifo.nb.gyro;
+ }
+ 
+-static const struct iio_info inv_icm45600_gyro_info = {
++const struct iio_info inv_icm45600_gyro_info = {
+ 	.read_raw = inv_icm45600_gyro_read_raw,
+ 	.read_avail = inv_icm45600_gyro_read_avail,
+ 	.write_raw = inv_icm45600_gyro_write_raw,
+--- /dev/null
++++ b/drivers/iio/imu/inv_icm45600/inv_icm45686_frame.c
+@@ -0,0 +1,135 @@
++// SPDX-License-Identifier: GPL-2.0-or-later
++/* Deliver one scan for one ICM45686 accel + gyro FIFO packet. */
++#include <linux/iio/iio.h>
++#include <linux/iio/kfifo_buf.h>
++#include <linux/regmap.h>
++#include <linux/slab.h>
++#include "inv_icm45600.h"
++
++static const struct iio_info *sensor_info(const struct iio_chan_spec *chan)
++{
++	return chan->type == IIO_ACCEL ? &inv_icm45600_accel_info : &inv_icm45600_gyro_info;
++}
++
++static int frame_read(struct iio_dev *dev, const struct iio_chan_spec *chan,
++		      int *val, int *val2, long mask)
++{
++	return sensor_info(chan)->read_raw(dev, chan, val, val2, mask);
++}
++
++static int frame_available(struct iio_dev *dev, const struct iio_chan_spec *chan,
++			   const int **vals, int *type, int *len, long mask)
++{
++	if (mask == IIO_CHAN_INFO_SAMP_FREQ)
++		return inv_icm45600_gyro_info.read_avail(dev, inv_icm45600_gyro_channels,
++							vals, type, len, mask);
++	return sensor_info(chan)->read_avail(dev, chan, vals, type, len, mask);
++}
++
++static int frame_write(struct iio_dev *dev, const struct iio_chan_spec *chan,
++		       int val, int val2, long mask)
++{
++	int old, old2, ret;
++
++	if (mask != IIO_CHAN_INFO_SAMP_FREQ)
++		return sensor_info(chan)->write_raw(dev, chan, val, val2, mask);
++	ret = iio_device_claim_direct_mode(dev);
++	if (ret)
++		return ret;
++	ret = inv_icm45600_gyro_info.read_raw(dev, inv_icm45600_gyro_channels, &old, &old2, mask);
++	if (ret >= 0) {
++		ret = inv_icm45600_gyro_info.write_raw(dev, inv_icm45600_gyro_channels, val, val2, mask);
++		if (!ret) {
++			ret = inv_icm45600_accel_info.write_raw(dev, inv_icm45600_accel_channels, val, val2, mask);
++			if (ret)
++				inv_icm45600_gyro_info.write_raw(dev, inv_icm45600_gyro_channels, old, old2, mask);
++		}
++	}
++	iio_device_release_direct_mode(dev);
++	return ret;
++}
++
++static int frame_fmt(struct iio_dev *dev, const struct iio_chan_spec *chan, long mask)
++{
++	return sensor_info(chan)->write_raw_get_fmt(dev, chan, mask);
++}
++
++static int frame_enable(struct iio_dev *dev, const unsigned long *mask)
++{
++	struct inv_icm45600_state *st = iio_device_get_drvdata(dev);
++	unsigned long xyz = GENMASK(2, 0);
++	int ret;
++
++	if (st->conf.accel.odr != st->conf.gyro.odr)
++		return -EINVAL;
++	ret = inv_icm45600_accel_info.update_scan_mode(dev, &xyz);
++	if (ret)
++		return ret;
++	ret = inv_icm45600_gyro_info.update_scan_mode(dev, &xyz);
++	if (ret)
++		return ret;
++	return inv_icm45600_buffer_update_watermark(st);
++}
++
++static const struct iio_info frame_info = {
++	.read_raw = frame_read,
++	.read_avail = frame_available,
++	.write_raw = frame_write,
++	.write_raw_get_fmt = frame_fmt,
++	.update_scan_mode = frame_enable,
++};
++
++static const unsigned long frame_masks[] = { GENMASK(6, 0), 0 };
++
++int inv_icm45600_frame_init(struct inv_icm45600_state *st)
++{
++	struct device *parent = regmap_get_device(st->map);
++	struct inv_icm45600_sensor_state *sensors;
++	struct inv_sensors_timestamp_chip clock = {
++		.clock_period = 31250, .jitter = 20,
++		.init_period = inv_icm45600_odr_to_period(st->conf.gyro.odr),
++	};
++	struct iio_chan_spec *channels;
++	struct iio_dev *dev;
++	int i, ret;
++
++	dev = devm_iio_device_alloc(parent, 2 * sizeof(*sensors));
++	if (!dev)
++		return -ENOMEM;
++	channels = devm_kcalloc(parent, 8, sizeof(*channels), GFP_KERNEL);
++	if (!channels)
++		return -ENOMEM;
++	memcpy(channels, inv_icm45600_accel_channels, 3 * sizeof(*channels));
++	/* Three gyro channels, die temperature, then the host timestamp. */
++	memcpy(channels + 3, inv_icm45600_gyro_channels, 5 * sizeof(*channels));
++	for (i = 0; i < 8; i++)
++		channels[i].scan_index = i;
++
++	sensors = iio_priv(dev);
++	sensors[0].scales = st->chip_info->gyro_scales;
++	sensors[0].scales_len = st->chip_info->gyro_scales_len * 2;
++	sensors[0].power_mode = INV_ICM45600_SENSOR_MODE_LOW_NOISE;
++	sensors[1].scales = st->chip_info->accel_scales;
++	sensors[1].scales_len = st->chip_info->accel_scales_len * 2;
++	sensors[1].power_mode = INV_ICM45600_SENSOR_MODE_LOW_POWER;
++	for (i = 0; i < 2; i++)
++		inv_sensors_timestamp_init(&sensors[i].ts, &clock);
++
++	ret = regmap_set_bits(st->map, INV_ICM45600_REG_SMC_CONTROL_0,
++			      INV_ICM45600_SMC_CONTROL_0_ACCEL_LP_CLK_SEL);
++	if (ret)
++		return ret;
++
++	st->frame = dev;
++	iio_device_set_drvdata(dev, st);
++	dev->name = st->chip_info->name;
++	dev->modes = INDIO_DIRECT_MODE;
++	dev->channels = channels;
++	dev->num_channels = 8;
++	dev->available_scan_masks = frame_masks;
++	dev->info = &frame_info;
++	ret = devm_iio_kfifo_buffer_setup(parent, dev, &inv_icm45600_buffer_ops);
++	if (ret)
++		return ret;
++	return devm_iio_device_register(parent, dev);
++}
