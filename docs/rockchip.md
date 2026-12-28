@@ -97,6 +97,14 @@ and SPL boot order. The [DTB recipe](../layers/meta-roboforge-rockchip/recipes-k
 combines the common files with only the selected carrier. The imager uses
 the U-Boot package, while the target installs the kernel and DTB.
 
+The default kernel and DTB fetches share one bare Git cache. On first use
+the fetcher requests just the selected branch at depth 1 over HTTP/1.1.
+If the branch has advanced, it tries depths 64 and 1024. BitBake still
+checks that the locked commit belongs to the branch. A missing pin stops
+the build. Check the branch history before changing a revision. If the
+commit is older than the depth limit, use a full mirror via `RF_LINUX_URI`.
+Site overrides retain the standard BitBake Git command.
+
 For a private mirror, create an ignored `config/products/local-cm5.yml`.
 For example, to change the kernel transport while retaining the same pin:
 

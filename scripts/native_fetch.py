@@ -6,7 +6,34 @@ import os
 from pathlib import Path
 import re
 import subprocess
+import sys
 import tempfile
+import time
+
+
+# Retry transport failures, not access denials, unavailable refs or bad content.
+CURL_RETRY = ["--connect-timeout", "15", "--retry", "2", "--retry-connrefused",
+              "--retry-max-time", "120"]
+_TRANSIENT = re.compile(
+    r"curl (?:6|7|16|18|28|52|55|56|92)\b|could not resolve host|failed to connect to "
+    r"|connection (?:reset|timed out)|unexpected disconnect while reading"
+    r"|returned error: (?:408|429|500|502|503|504)\b", re.I)
+
+
+def git_transport(args, **kwargs):
+    """Run an HTTPS Git transfer without exposing remote response text."""
+    cmd = ["git", "-c", "gc.autoDetach=false", "-c", "http.followRedirects=false",
+           "-c", "http.version=HTTP/1.1", "-c", "http.lowSpeedLimit=1024",
+           "-c", "http.lowSpeedTime=90", *args]
+    env = dict(kwargs.pop("env", os.environ), LC_ALL="C", GIT_TERMINAL_PROMPT="0")
+    for attempt in range(3):
+        result = subprocess.run(cmd, env=env, stderr=subprocess.PIPE, **kwargs)
+        if (result.returncode not in (1, 128) or attempt == 2 or
+                not _TRANSIENT.search(str(result.stderr))):
+            result.check_returncode()
+            return result
+        print(f"Transient Git failure, retrying ({attempt + 1}/2)", file=sys.stderr)
+        time.sleep(2 ** attempt)
 
 
 def _asset_command(argv):
@@ -23,7 +50,7 @@ def _asset_command(argv):
         raise ValueError("unexpected release download request")
     return ["curl", "-q", "--config", "/run/rf/api", "--header", "Accept: application/octet-stream",
             "--proto", "=https", "--proto-redir", "=https", "--fail", "--silent",
-            "--location", "--max-redirs", "3", "--connect-timeout", "15", "--max-time", "600",
+            "--location", "--max-redirs", "3", *CURL_RETRY, "--max-time", "600",
             "--output", str(args.O), args.url]
 
 
@@ -78,7 +105,7 @@ class NativeFetch:
         else:
             # A full SHA prevents revision lookup when only resolving localpath.
             d.setVar("SRCREV", revision or "0" * 40)
-            d.setVar("FETCHCMD_git", "git -c gc.autoDetach=false -c http.followRedirects=false")
+            d.setVar("FETCHCMD_git", "python3 -B /work/scripts/native_fetch.py --git")
         return bb.fetch2.Fetch([uri], d, cache=False)
 
     def _mirror(self, uri):
@@ -118,10 +145,9 @@ class NativeFetch:
         if commit:
             return commit
         ref = "refs/heads/" + branch
-        output = subprocess.check_output(
-            ["git", "-c", "http.followRedirects=false", "ls-remote", "--exit-code",
-             f"https://github.com/{repo}.git", ref],
-            env=dict(os.environ, HOME="/run/rf", GIT_TERMINAL_PROMPT="0"), text=True)
+        output = git_transport(
+            ["ls-remote", "--exit-code", f"https://github.com/{repo}.git", ref],
+            env=dict(os.environ, HOME="/run/rf"), stdout=subprocess.PIPE, text=True).stdout
         sha, found = output.split()
         if found != ref or not re.fullmatch("[a-f0-9]{40}", sha):
             raise ValueError(f"{repo}: unexpected Git reference")
@@ -193,5 +219,13 @@ class NativeFetch:
 
 
 if __name__ == "__main__":
-    import sys
-    os.execvp("curl", _asset_command(sys.argv[1:]))
+    if sys.argv[1:2] == ["--git"]:
+        # BitBake also uses FETCHCMD_git for local operations such as rev-parse.
+        if sys.argv[2] not in ("clone", "fetch", "ls-remote"):
+            os.execvp("git", ["git", *sys.argv[2:]])
+        try:
+            git_transport(sys.argv[2:])
+        except subprocess.CalledProcessError as exc:
+            sys.exit(exc.returncode)
+    else:
+        os.execvp("curl", _asset_command(sys.argv[1:]))

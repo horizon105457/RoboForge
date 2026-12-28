@@ -77,7 +77,19 @@ On a new machine with a reviewed recipe, run
 ```
 
 Use [release updates](modules.md#release-updates) to refresh shared resources.
-Keep the mirror cache private.
+Managed GitHub release metadata and assets use curl with up to two retries
+for transient failures and a 120-second retry window. The window controls
+when another attempt may start. Each asset attempt can take up to 600 seconds.
+Managed Git and [kernel](rockchip.md) transfers retry recognized network
+failures twice and abort a transfer below 1 KiB/s for 90 seconds.
+Authentication failures, missing releases and checksum mismatches require
+investigation. Check the requested pin and access before retrying. Keep
+the mirror cache private.
+
+During host and target bootstrap, repeated APT delayed-item warnings are
+counted after the first occurrence of each message. The summary reports
+the number suppressed. Other diagnostics and the bootstrap exit status
+are preserved.
 
 ### Full build prerequisites
 

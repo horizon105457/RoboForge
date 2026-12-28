@@ -175,7 +175,12 @@ Avahi 直接使用系统主机名，示例对应 `lab-robot-03.local`。同一�
 `build` 使用 Isar 的 rootless 环境，并在容器内启用 SYS_ADMIN、解除
 seccomp、AppArmor 和 systempaths 限制。只使用可信的配方与源码，个人私钥留在工作区外。构建目录和整盘交付含调试凭据，限制访问。
 
-匿名访问受 GitHub 请求限额约束。
+匿名访问受 GitHub 请求限额约束。受管模块遇到临时网络错误时最多重试两次。
+默认内核和设备树共用浅克隆缓存。若分支已前移，取源程序会加深历史以查找锁定提交，
+不会改用新的分支头。超过 1024 层仍无法验证时，请检查锁定版本及[镜像配置](rockchip.md)。
+引导环境构建日志会保留每种 APT delayed-item 警告的首条记录并汇总重复次数。
+
+离线检查需要在 `PATH` 中找到 `sgdisk`、`debugfs`、`e2fsck` 和 `dumpe2fs`，通常位于 `/usr/sbin`。
 交付后在工程根目录运行 `./build.sh verify "$delivery/image.wic"`，full 需追加 `--desktop gnome`。
 可用 `./build.sh prepare minimal` 或 `./build.sh prepare full` 提前补齐受管输入。
 获取 full 输入前请先核对[快速开始](#快速开始)中的访问权限和许可。

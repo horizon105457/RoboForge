@@ -6,6 +6,7 @@ import json
 import re
 import subprocess
 import sys
+import tempfile
 from pathlib import Path
 
 import yaml
@@ -194,16 +195,19 @@ def filename(name, pin):
 
 
 def github(path):
-    # No redirects for metadata. Never include upstream response bodies in errors.
-    result = subprocess.check_output([
-        "curl", "-q", "--config", "/run/rf/api", "--silent", "--max-time", "60",
-        "--write-out", "\\n%{http_code}", "https://api.github.com/repos/" + path], text=True)
-    body, _, status = result.rpartition("\n")
-    if status == "404":
-        return None
-    if status != "200":
-        raise ValueError(f"GitHub release lookup failed (HTTP {status})")
-    return json.loads(body)
+    from scripts.native_fetch import CURL_RETRY
+    # curl can rewind a file on retry, but not a stdout pipe. Never follow
+    # metadata redirects or include the upstream response body in errors.
+    with tempfile.NamedTemporaryFile(dir="/run/rf") as body:
+        status = subprocess.check_output([
+            "curl", "-q", "--config", "/run/rf/api", "--silent", *CURL_RETRY,
+            "--max-time", "60", "--output", body.name, "--write-out", "%{http_code}",
+            "https://api.github.com/repos/" + path], text=True)
+        if status == "404":
+            return None
+        if status != "200":
+            raise ValueError(f"GitHub release lookup failed (HTTP {status})")
+        return json.load(body)
 
 
 def release(name, spec):

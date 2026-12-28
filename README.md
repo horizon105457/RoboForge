@@ -167,6 +167,7 @@ rebuilding the disk or its inputs. If native metadata already exists, finish ret
 
 A successful whole disk build exports `output/<recipe>-YYYYMMDD-HHMMSS/`
 in UTC. The host needs GNU cp. From the delivery run `sha256sum -c SHA256SUMS`.
+Ensure `sgdisk`, `debugfs`, `e2fsck` and `dumpe2fs` are on PATH (often in `/usr/sbin`).
 Set `delivery` to the new delivery directory. Run the matching check from the project root.
 
 ```sh

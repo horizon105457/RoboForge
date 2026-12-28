@@ -1,5 +1,6 @@
 # SPDX-License-Identifier: GPL-3.0-or-later
 """Offline publication tests. Only the BitBake transport is substituted."""
+import io
 import json
 import os
 from pathlib import Path
@@ -10,7 +11,7 @@ import unittest
 from unittest.mock import patch
 
 from scripts import modules
-from scripts.native_fetch import NativeFetch, _asset_command
+from scripts.native_fetch import NativeFetch, _asset_command, git_transport
 
 
 class Publication(unittest.TestCase):
@@ -132,12 +133,59 @@ class Publication(unittest.TestCase):
                 self.native.fetch_deb("test", pin, asset.replace("org/test", "org/other"))
             fetch.assert_not_called()
 
+    def test_git_transient_failure_and_retry_limit(self):
+        error = subprocess.CompletedProcess([], 128, stderr="RPC failed; curl 92 private detail")
+        ref = "a" * 40
+        success = subprocess.CompletedProcess([], 0, stdout=ref + "\trefs/heads/main\n")
+        with patch("subprocess.run", side_effect=[error, success]) as run, \
+                patch("time.sleep") as delay, patch("sys.stderr", new_callable=io.StringIO) as log:
+            self.assertEqual(NativeFetch.preview_git("org/test", "main", None), ref)
+            self.assertNotIn("private detail", log.getvalue())
+            delay.assert_called_once_with(1)
+            self.assertEqual(run.call_count, 2)
+            self.assertIn("http.followRedirects=false", run.call_args.args[0])
+            self.assertEqual(run.call_args.kwargs["env"]["HOME"], "/run/rf")
+        with patch("subprocess.run", return_value=error) as run, patch("time.sleep"), \
+                patch("sys.stderr", new_callable=io.StringIO), self.assertRaises(subprocess.CalledProcessError):
+            git_transport(["fetch", "origin"])
+        self.assertEqual(run.call_count, 3)
+
+    def test_git_permanent_failures_are_not_retried(self):
+        for message in ("authentication failed", "returned error: 403", "remote branch not found"):
+            error = subprocess.CompletedProcess([], 128, stderr=message)
+            with patch("subprocess.run", return_value=error) as run, self.assertRaises(subprocess.CalledProcessError):
+                git_transport(["clone", "--bare", "https://github.com/org/test.git"])
+            run.assert_called_once()
+
+    def test_release_metadata_retry_scope(self):
+        # Retried HTTP bodies must not be accumulated in the status pipe.
+        def respond(cmd, **kwargs):
+            self.assertNotIn("--location", cmd)
+            self.assertNotIn("--retry-all-errors", cmd)
+            self.assertEqual(cmd[cmd.index("--retry") + 1], "2")
+            Path(cmd[cmd.index("--output") + 1]).write_text('{"id":42}')
+            return status
+
+        temporary = tempfile.NamedTemporaryFile
+        with patch("tempfile.NamedTemporaryFile", side_effect=lambda **kw: temporary(dir=self.root)), \
+                patch("subprocess.check_output", side_effect=respond):
+            status = "200"
+            self.assertEqual(modules.github("org/test/releases/latest"), {"id": 42})
+            status = "404"
+            self.assertIsNone(modules.github("org/test/releases/latest"))
+            status = "401"
+            with self.assertRaisesRegex(ValueError, "HTTP 401"):
+                modules.github("org/test/releases/latest")
+
     def test_release_command_scope(self):
         args = ["-P", "/tmp", "-O", "/tmp/example.deb.tmp", "--progress=dot", "-v"]
         url = "https://api.github.com/repos/org/test/releases/assets/42"
         command = _asset_command([*args, url])
         self.assertEqual(command[-1], url)
         self.assertNotIn("--location-trusted", command)
+        self.assertNotIn("--retry-all-errors", command)
+        self.assertEqual(command[command.index("--retry") + 1], "2")
+        self.assertEqual(command[command.index("--retry-max-time") + 1], "120")
         self.assertNotIn("-v", command)
         for bad in (url.replace("https:", "http:"), url.replace("github.com", "example.org"),
                     url + "?test", url.replace("assets", "tags")):
