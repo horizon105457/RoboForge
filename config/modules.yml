@@ -50,7 +50,7 @@ modules:
     github: horizon105457/camio
     source:
       branch: main
-      commit: dd449d8313b4e8bb5ff75d400a0d94efb66351b8
+      commit: 51c925e326c231130d768670d34461f19a830182
       build: recipe
   rkrobot-llm:
     license: Apache-2.0
