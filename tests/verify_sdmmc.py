@@ -947,7 +947,7 @@ def check_yr7635_initrd(config, entries):
         require(entry in entries, "missing initramfs file " + entry)
 
 
-def check_yr7635_devices(board, installed):
+def check_yr7635_devices(board, installed, gpu_driver):
     def prop(node, key):
         return subprocess.check_output(["fdtget", board, node, key], text=True).strip()
 
@@ -956,9 +956,14 @@ def check_yr7635_devices(board, installed):
     require(prop("/fiq-debugger", "status") == "okay" and
             prop("/fiq-debugger", "rockchip,serial-id") == "0", "FIQ console")
     for name in ("sdhci", "i2c1", "tsadc", "uart0", "sdmmc", "ufs", "gmac0", "gmac1", "can1",
-                 "gpu", "rknpu", "rkisp"):
+                 "rknpu", "rkisp"):
         expected = "okay" if name in ("sdhci", "i2c1", "tsadc") else "disabled"
         require(prop(prop("/__symbols__", name), "status") == expected, "unexpected DT status: " + name)
+    if gpu_driver == "panfrost":
+        gpu = prop("/__symbols__", "gpu")
+        supply = prop("/__symbols__", "vdd_gpu_s0")
+        require(prop(gpu, "status") == "okay" and prop(gpu, "mali-supply") == prop(supply, "phandle")
+                and prop(gpu, "interrupt-names") == "job mmu gpu", "invalid Panfrost device")
     if "rk-camio-rga" in installed:
         for name in ("rga2_core0", "rga2_core1"):
             core = prop("/__symbols__", name)
@@ -1145,7 +1150,7 @@ def main():
             check_access(root, installed, args.access[0], Path(args.access[1]))
         board = exports / Path(paths["fdt"]).name
         if yr:
-            check_yr7635_devices(board, installed)
+            check_yr7635_devices(board, installed, metadata.get("gpu_driver", metadata.get("gpu_stack")))
             if desktop != "none":
                 print("YR7635 desktop checked in userspace only. Display and acceleration unverified.")
         else:

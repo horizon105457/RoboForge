@@ -14,8 +14,8 @@ The standard kernel has no RGA ABI declaration. No candidate image was built.
 RK3576 has package evidence for CPU isolation, RKNPU2, MPP, RGA, Panfrost,
 generic CamIO and ISP39. CamIO CSI, YOLO and LLM changes remain local
 candidates. Both platforms use [Mesa](desktop.md#gpu) with Panthor on
-RK3588S and Panfrost on RK3576. Both YR7635 DTB r8 packages enable
-only RGA2 and its IOMMUs among the accelerators. Both SoCs' CamIO and
+RK3588S and Panfrost on RK3576. YR7635 DTB r9 adds the GPU supply and
+Panfrost interrupt mapping to r8 RGA2 support. GPU DVFS remains off. Both SoCs' CamIO and
 kernel metapackages passed separate offline APT simulations.
 With local package samples, 190 of 191 tests passed. The ROS
 camera dependency graph was skipped because its package sample was missing.

@@ -90,7 +90,7 @@ CM5 Base、MiniCore V2 和 YR7635 同等纳入每批适用的检查。MiniCore V
 
 - V1 和 RT V2 通过。两块 CM5 继续使用 Panthor 和固件。YR7635 [GPU 变体](../tests/fixtures/recipes/yr7635-gpu.yml)使用 Panfrost，不安装 Panthor 固件。三板复用 Mesa DRI、EGL、GBM 和 render 组。四组 show/plan 通过，包含 YR7635 原软件配置。主机 184 项，163 项通过，21 项缺可选样本。
 - RK3576 RT 单包 6.12.69+rfr11 实际生成 panfrost.ko，modinfo 别名匹配 DTB 的 arm,mali-bifrost。MALI400、MALI_MIDGARD 和 DRM_PANTHOR 均未启用。保留 H3 配置并合入多核 RGA 导入生命周期补丁 0008。standard 本轮只验证至 r10。Noble ARM64 Mesa 25.2.8 包含 panfrost_dri.so 和 panthor_dri.so。模块别名和 DRI 文件只证明候选栈已具备加载条件。
-- YR7635 的 GPU 节点仍关闭。启用前复核 RK806、mali-supply、双时钟、OPP 与电源域。实板需测 render 节点和离屏 EGL 渲染器，排除软件回退。GNOME 安装与显示输出独立验收。
+- H 阶段的 YR7635 GPU 节点关闭，后续启用条件见 [F8](full-convergence.md)。实板需测 render 节点和离屏 EGL 渲染器，排除软件回退。GNOME 安装与显示输出独立验收。
 
 ## H6 结果
 

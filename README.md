@@ -47,7 +47,7 @@ They can extend a shared product and add their own applications.
 Minimal is headless. CM5 `full` selects a [GNOME debugging desktop](docs/desktop.md)
 and Panthor firmware. Both SoCs use [Mesa](docs/desktop.md#gpu). The
 `RF_GPU_DRIVER` value in `show` identifies the kernel driver. Check
-`RF_FEATURES` for GPU selection. YR7635 currently leaves its GPU disabled.
+`RF_FEATURES` for GPU selection. The local YR7635 BSP enables Panfrost bring-up. Rendering remains unverified.
 
 Review and accept the [Arm terms](layers/meta-roboforge-rockchip/NOTICE.md) and
 [RKNN SDK license](https://github.com/airockchip/rknn-toolkit2/blob/v2.5.0/LICENSE) before fetching full inputs.

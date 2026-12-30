@@ -20,7 +20,7 @@ RoboForge 面向机器人实时 Linux 的系统集成与交付。当前预览版
 **选择 full**　Orange Pi CM5 核心板采用 RK3588S，默认载板为 CM5 Base，产品名沿用 `full`。
 YR7635 MAIN V20 采用 RK3576，产品名为 [full-yr7635](../config/products/full-yr7635.yml)，需要本地独立 BSP。
 两份 full 镜像已通过本地整盘构建和离线验收，共享 GNOME、ROS 2 和开发工具。YR7635 使用共享 CPU 和软件媒体路径。
-两平台统一使用 [Mesa](desktop.md#gpu)。`show` 中的 `RF_GPU_DRIVER` 仅表示内核驱动选型，是否选择 GPU 功能看 `RF_FEATURES`。YR7635 当前仍关闭 GPU 节点。
+两平台统一使用 [Mesa](desktop.md#gpu)。`show` 中的 `RF_GPU_DRIVER` 仅表示内核驱动选型，是否选择 GPU 功能看 `RF_FEATURES`。YR7635 本地 BSP 已启用 GPU 节点，渲染待验。
 显示、网络硬件和加速能力见[验收范围](platform-architecture.md#full)。
 `cm5-robot` 是 Orange Pi CM5 的测试配方，`robot.yml` 是软件叠加层。
 

@@ -1,6 +1,6 @@
 # 本地控制台、桌面与 GPU
 
-minimal 默认无桌面。CM5 的 full 默认启用 GNOME、Xorg 和 GPU。YR7635 的 full-yr7635 安装 GNOME，GPU、显示和 HDMI 尚未启用。私有差分可选 `features.desktop.mode` 为 `none`、`cli`、`xfce4` 或 `gnome`。
+minimal 默认无桌面。CM5 的 full 默认启用 GNOME、Xorg 和 GPU。YR7635 的 full-yr7635 安装 GNOME，未显式选择 GPU 软件，显示和 HDMI 仍待适配。私有差分可选 `features.desktop.mode` 为 `none`、`cli`、`xfce4` 或 `gnome`。
 cli 使用 HDMI tty1，XFCE 使用 LightDM，GNOME 使用 GDM，图形会话使用 Xorg。共享配方默认关闭自动登录，带有公开的开发密码。请在[单机配方](identity.md)覆盖。
 
 full 只显式选择 GDM、GNOME Shell、会话服务、设置、终端、文件管理器、文本编辑器和密钥环等必要组件。
@@ -27,7 +27,7 @@ full 只显式选择 GDM、GNOME Shell、会话服务、设置、终端、文件
 ```
 
 1. 将上面的 `show` 换为 `plan` 核对依赖。前三项应在 `RF_FEATURES` 中包含独立的 `gpu`，选择 `libgl1-mesa-dri`、`libegl-mesa0`、`libgbm1`，默认开发账户具有 render 组权限。第四项和 minimal 应关闭 GPU 功能。驱动选型仍会显示，桌面或其他设备也可引入 Mesa 和 render 组。
-2. 对匹配的内核包检查对应 DRM 模块、模块索引和配置。另一种 DRM GPU 驱动、MALI400 和 MALI_MIDGARD 均不得启用。板级 DTB 单独核验。CM5 启用 GPU 时检查节点为 okay。YR7635 测试配方只选软件，当前 DTB 必须保持 disabled，不能据此通过实板验收。
+2. 对匹配的内核包检查对应 DRM 模块、模块索引和配置。另一种 DRM GPU 驱动、MALI400 和 MALI_MIDGARD 均不得启用。板级 DTB 单独核验。CM5 启用 GPU 时检查节点为 okay。YR7635 选用 Panfrost 时核对 GPU 节点启用、mali-supply 指向 vdd_gpu_s0，以及 job、mmu、gpu 中断名称。首版不启用 GPU 动态调频，需实测供电与时钟。
 3. 对可信交付执行 `./build.sh verify --board "$BOARD" "$WIC"`。新交付的 `gpu_driver` 记录启用的驱动，功能关闭时为 `null`。旧交付兼容 `gpu_stack`，两个字段冲突时拒绝。更早的 CM5 交付按固件包识别。启用时核对上表、内核模块索引、三个 Mesa 包与 DRI 入口。仅 Panthor 校验固件及许可摘要。离线结果不能证明驱动已绑定。
 
 ### 实板验收（另行授权）
