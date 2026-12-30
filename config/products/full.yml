@@ -1,5 +1,5 @@
 # SPDX-License-Identifier: GPL-3.0-or-later
-extends: [minimal.yml, ../overlays/development.yml, ../overlays/inference.yml]
+extends: [minimal.yml, ../overlays/full-common.yml, ../overlays/inference.yml]
 layers:
   - layers/meta-roboforge-modules
   - layers/meta-roboforge-inference
@@ -7,29 +7,14 @@ layers:
 user:
   groups: [rkrobot-llm]
 features:
-  apt: {mode: binary}
   realtime: {mode: isolated}
-  desktop: {mode: gnome, browser: false, audio: false}
   gpu: {enabled: true}
   multimedia: {development: true}
   npu: {development: true, python: true}
-  ros2:
-    discovery: localhost
-    foxglove: true
-    dds: {implementations: [fastdds, cyclonedds, zenoh]}
-  docker: {enabled: true, compose: true, autostart: true, user_access: true}
-  gstreamer: {plugins: [base, good, bad], tools: true, development: true}
 modules:
-  telemetry-agent:
-    enabled: true
-  dronecan-tool:
-    enabled: true
   camio:
     enabled: true
   rkrobot-yolo:
     enabled: true
   rkrobot-llm:
     enabled: true
-native:
-  python3-dronecan: {}
-  rkrobot-libcanard-dev: {}

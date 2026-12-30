@@ -10,7 +10,7 @@ Usage: ./build.sh test [--require TEST]
        ./build.sh prepare PRODUCT [--refresh [MODULE] [--check]]
        ./build.sh init-local PRODUCT NAME [options]
        ./build.sh fixture {prepare|show|plan} NAME [RECIPE]
-       ./build.sh verify IMAGE.wic [--product minimal|full] [--uboot-deb UBOOT.deb] [--robot USER] [--network] [--mdns HOSTNAME] [--vision|--inference] [--require PACKAGE ...] [--require-config MODULE ...]
+       ./build.sh verify IMAGE.wic [--product minimal|full|full-yr7635] [--uboot-deb UBOOT.deb] [--robot USER] [--network] [--mdns HOSTNAME] [--vision|--inference] [--require PACKAGE ...] [--require-config MODULE ...]
        ./build.sh parse [PRODUCT]
        ./build.sh finish PRODUCT
        ./build.sh {show|plan} [PRODUCT [RECIPE]]
@@ -23,7 +23,7 @@ Usage: ./build.sh test [--require TEST]
   prepare  Fill missing managed inputs (--refresh queries upstream, --check previews only)
   build    Prepare missing inputs and build (--offline forbids managed module downloads)
   finish   Complete pending native tasks after successful Wic creation
-PRODUCT: minimal (default) or full. Site recipes use local-NAME.
+PRODUCT: minimal (default), full or full-yr7635. Site recipes use local-NAME.
 init-local --help describes private login and host identity provisioning.
 fixture is for metadata regression tests only.
 EOF
@@ -101,7 +101,7 @@ if $fixture; then
     product="fixture-$product"
 else
     case $product in
-        minimal|full) config="config/products/$product.yml" ;;
+        minimal|full|full-yr7635) config="config/products/$product.yml" ;;
         local-?*)
             config="config/recipes/$product.yml"
             if [[ -f config/products/$product.yml ]]; then

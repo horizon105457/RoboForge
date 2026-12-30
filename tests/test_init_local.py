@@ -366,6 +366,20 @@ class LocalIdentityTest(unittest.TestCase):
         self.assertFalse(self.recipe.exists())
         self.assertFalse(self.client.exists())
 
+    def test_local_yr7635_full(self):
+        for name in ("boards", "overlays"):
+            (self.root / "config" / name).symlink_to(product.ROOT / "config" / name)
+        for name in ("full", "full-yr7635"):
+            path = f"config/products/{name}.yml"
+            shutil.copyfile(product.ROOT / path, self.root / path)
+        self.invoke("--board", "yr7635-main-v20", product_name="full", success=False)
+        self.invoke("--board", "orangepi-cm5-base", product_name="full-yr7635", success=False)
+        self.assertFalse(self.site.exists())
+        self.invoke(product_name="full-yr7635")
+        base, meta = resolve(self.recipe)
+        self.assertEqual(base, "kas/yr7635.yml")
+        self.assertIn('RF_FEATURE_DOCKER_USER_ACCESS = "0"', meta["local_conf_header"]["zz_rf_product"])
+
     def test_local_stable_identity_and_delivery(self):
         board = "orangepi-cm5-minicore-v2"
         for name in ("boards", "overlays"):

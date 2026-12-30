@@ -1,0 +1,12 @@
+# SPDX-License-Identifier: GPL-3.0-or-later
+extends: [rk3576-soc.yml]
+kas: kas/yr7635.yml
+soc: rk3576
+som: yr7635-core
+features:
+  - layers/meta-roboforge-rockchip/conf/rk3576-features.yml
+  - layers/meta-roboforge-products/conf/noble-features.yml
+targets:
+  dtb: linux-dtb-rockchip
+  uboot: u-boot-rockchip
+  image: roboforge-rootfs

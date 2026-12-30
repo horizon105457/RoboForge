@@ -1,6 +1,9 @@
 # SPDX-License-Identifier: GPL-3.0-or-later
 # Runs inside the image once, after Isar account creation.
 set -eu
+# Isar's rootless run_in_chroot uses stdin for its own script, leaving
+# machine-id empty. Write Noble's first-boot marker inside the target.
+printf 'uninitialized\n' > /etc/machine-id
 test -f "/usr/share/zoneinfo/$zone"
 ln -sf "../usr/share/zoneinfo/$zone" /etc/localtime
 printf '%s\n' "$zone" >/etc/timezone

@@ -3,10 +3,12 @@
 For a headless controller, save this as `config/recipes/local-control.yml`
 (create the recipes directory if needed). It inherits the public development
 login and network defaults. For a dedicated device, run `./build.sh init-local minimal rover1`
-instead and append `../overlays/robot-runtime.yml` to its existing extends list.
+instead, append `../overlays/robot-runtime.yml` to its existing extends list
+and add the CM5 boot policy shown below.
 
 ```yaml
 extends: [../products/minimal.yml, ../overlays/robot-runtime.yml]
+uboot: {policy: unattended}
 ```
 
 Run `./build.sh prepare local-control`, then `show` and `plan` through
@@ -14,7 +16,11 @@ the same launcher. The overlay selects localhost discovery, Cyclone DDS,
 ros2_control, CPU isolation and can-utils. A physical CAN link needs compatible
 hardware. Lists replace inherited lists. Include can-utils if overriding packages.
 The [native fixture](../tests/fixtures/recipes/robot-runtime.yml) exercises
-this combination without compiling an image.
+this combination without compiling an image. On CM5 the unattended policy
+skips the U-Boot keypress window and scans only TF and eMMC. Serial logs
+remain available. Select `debug` during bench recovery if you need to
+interrupt autoboot. Keep board policy in the recipe so the runtime feature
+overlay can be reused independently.
 
 ## Packaging an application
 

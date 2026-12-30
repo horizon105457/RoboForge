@@ -1,0 +1,5 @@
+# SPDX-License-Identifier: GPL-3.0-or-later
+# Offline bring-up. No account, network, application modules or first-boot resize.
+board: yr7635-main-v20
+build: {target: image}
+kernel: {preemption: standard}

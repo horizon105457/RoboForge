@@ -1,0 +1,6 @@
+# SPDX-License-Identifier: GPL-3.0-or-later
+# Combined Rockchip loader at LBA 64, outside GPT. Reserve up to BOOT.
+part loader --source rawcopy --sourceparams "file=/usr/lib/u-boot/${MACHINE}/u-boot-rockchip.bin" --ondisk mmcblk --no-table --offset 32K --fixed-size 16352K
+part /boot --source rootfs --change-directory boot --offset 16384K --fixed-size 256M --active --ondisk mmcblk --fstype=ext4 --label BOOT --part-name BOOT --use-uuid --fspassno 2 --fsoptions "defaults,noatime"
+part / --source rootfs --exclude-path boot/ --offset 278528K --ondisk mmcblk --fstype=ext4 --label ROOTFS --part-name ROOTFS --use-uuid --uuid ${RF_ROOT_PARTUUID} --extra-space 256M --fspassno 1 --fsoptions "defaults,noatime"
+bootloader --ptable gpt

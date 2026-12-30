@@ -13,6 +13,7 @@ class RecipeTest(unittest.TestCase):
         self.assertEqual(set(fragment), {"features", "packages"})
         _, cfg = resolve(ROOT / "tests/fixtures/recipes/robot-runtime.yml")
         lines = cfg["local_conf_header"]["zz_rf_product"]
+        self.assertIn('RF_UBOOT_POLICY = "unattended"', lines)
         for value in ('RF_FEATURES = "realtime ros2"', 'RF_FEATURE_ROS2_CONTROL_CONTROLLERS = "1"',
                       'RF_FEATURE_ROS2_DDS_DEFAULT = "cyclonedds"', 'IMAGE_PREINSTALL:append = " can-utils"'):
             self.assertIn(value, lines)
@@ -23,6 +24,7 @@ class RecipeTest(unittest.TestCase):
         base, cfg = resolve(ROOT / "tests/fixtures/recipes/cm5-robot.yml")
         self.assertEqual(base, "kas/cm5.yml")
         lines = cfg["local_conf_header"]["zz_rf_product"]
+        self.assertIn('RF_UBOOT_POLICY = "unattended"', lines)
         self.assertIn('RF_SPLIT_BOOT = "1"', lines)
         self.assertNotIn("RF_HW_IMU", lines)
         self.assertIn('RF_FEATURES = "realtime opencv ros2 docker"', lines)

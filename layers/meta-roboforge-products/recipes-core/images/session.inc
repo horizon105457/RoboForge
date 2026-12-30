@@ -200,7 +200,9 @@ python roboforge_delivery() {
     origin = json.loads(d.getVar("RF_PROVENANCE"))
     if origin:
         origin.update(linux=d.getVar("RF_LINUX_REV"), uboot=d.getVar("RF_UBOOT_REV"),
-                      rkbin=d.getVar("RF_RKBIN_REV"))
+                      rkbin=d.getVar("RF_RKBIN_REV"),
+                      rkbin_ddr=d.getVar("RF_RKBIN_DDR_REV"),
+                      rkbin_bl31=d.getVar("RF_RKBIN_BL31_REV"))
         info["provenance"] = origin
     if d.getVar("RF_CAMIO_GENERIC_CONFIG"):
         with open(d.getVar("RF_CAMIO_GENERIC_CONFIG"), "rb") as f:

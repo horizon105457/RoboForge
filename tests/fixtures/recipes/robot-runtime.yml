@@ -1,2 +1,3 @@
 # SPDX-License-Identifier: GPL-3.0-or-later
 extends: [../../../config/products/minimal.yml, ../../../config/overlays/robot-runtime.yml]
+uboot: {policy: unattended}

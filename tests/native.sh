@@ -68,12 +68,41 @@ if [[ ${1:-all} == all ]]; then
     if [[ -d layers/meta-minicore ]]; then
         source tests/native-minicore.sh
     fi
+    if [[ -f layers/meta-yr7635/conf/layer.conf ]]; then
+        metadata=$(./build.sh fixture show yr7635-main-v20)
+        for item in 'MACHINE="yr7635-main-v20"' 'RF_SOM="yr7635-core"' 'IMAGE_FSTYPES="wic"' \
+                    'WKS_FILE="rockchip-combined.wks.in"' 'RF_SPLIT_BOOT="1"' 'RF_UBOOT_POLICY="emmc"' \
+                    'KERNEL_IMAGE_PKG="linux-rf-yr7635-main-v20-6.12-standard"' \
+                    'DTB_FILES="rockchip/rk3576-yr7635-main-v20.dtb"' 'u-boot-yr7635-main-v20' \
+                    'RF_BOOT_PARAMETERS="rootwait rw console=ttyFIQ0,1500000n8 earlycon=uart8250,mmio32,0x2ad40000"'; do
+            expect "$metadata" "$item"
+        done
+        [[ $metadata != *rk3588* && $metadata != *orangepi* && $metadata != *isolcpus* ]]
+        loader=$(./build.sh fixture show yr7635-main-v20 u-boot-rockchip)
+        expect "$loader" 'U_BOOT_BIN_INSTALL="u-boot-rockchip.bin"'
+        expect "$loader" 'RF_BOOTDELAY="-2"'
+        ./build.sh fixture plan yr7635-main-v20
+
+        metadata=$(./build.sh show full-yr7635)
+        for item in 'MACHINE="yr7635-main-v20"' 'RF_SOC="rk3576"' 'RF_UBOOT_POLICY="emmc"' \
+                    'KERNEL_NAME="6.12.69-rf-rk3576-rt"' 'RF_FEATURE_DESKTOP_MODE="gnome"' \
+                    'RF_SSH_PASSWORD="1"' 'RF_SSH_HOST_MODE="firstboot"' 'RF_SSH_LOGIN_MODE="build"' \
+                    gdm3 gnome-shell ros-jazzy-ros-base docker.io libopencv-dev libgstreamer1.0-dev \
+                    dronecan-tool telemetry-agent nm-network-access; do
+            expect "$metadata" "$item"
+        done
+        for item in rk3588 orangepi isolcpus rockchip-gpu rockchip-rknn rk-camio rkrobot-llm rkrobot-yolo gstreamer1.0-rockchip; do
+            [[ $metadata != *"$item"* ]] || { echo "Unexpected YR7635 input: $item" >&2; exit 1; }
+        done
+        ./build.sh plan full-yr7635
+    fi
 
     # The framework resolves the product once; verify the actual BitBake values.
     for product in cm5-robot cm5-vision; do
         metadata=$(./build.sh fixture show "$product")
         expect "$metadata" 'WKS_FILE="rockchip-sdmmc.wks.in"'
         expect "$metadata" 'RF_BSP_VARIANT="base"'
+        expect "$metadata" 'RF_UBOOT_POLICY="unattended"'
         expect "$metadata" 'RF_KERNEL_PROFILE="rt"'
         expect "$metadata" 'DISTRO_APT_SOURCES="conf/distro/noble-universe-arm64.list conf/distro/ros2-noble.list"'
         expect "$metadata" 'libopencv-dev'
@@ -116,6 +145,7 @@ if [[ ${1:-all} != full ]]; then
     [[ $loader != *rk3588* && $loader != *orangepi* ]]
     ./build.sh fixture plan rk3576-standard u-boot-rockchip
     metadata=$(./build.sh fixture show robot-runtime)
+    expect "$metadata" 'RF_UBOOT_POLICY="unattended"'
     for item in 'RF_FEATURES="realtime ros2"' 'RF_RMW="rmw_cyclonedds_cpp"' ros-jazzy-ros-base \
                 ros-jazzy-ros2-control ros-jazzy-ros2-controllers roboforge-cm5-realtime can-utils; do
         expect "$metadata" "$item"
@@ -127,7 +157,7 @@ if [[ ${1:-all} != full ]]; then
     ./build.sh fixture plan robot-runtime
 fi
 
-# Current shipping profiles share the board, boot chain and maintenance layer.
+# The two CM5 Base products share their boot chain and maintenance layer.
 for product in "${products[@]}"; do
     metadata=$(./build.sh show "$product")
     for item in 'IMAGE_FSTYPES="wic"' 'RF_KERNEL_PROFILE="rt"' 'RF_SPLIT_BOOT="1"' \

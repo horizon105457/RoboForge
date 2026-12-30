@@ -1,0 +1,6 @@
+# SPDX-License-Identifier: GPL-3.0-or-later
+extends: [minimal.yml, ../overlays/full-common.yml]
+board: yr7635-main-v20
+features:
+  realtime: {mode: shared}
+  gstreamer: {hardware: false}

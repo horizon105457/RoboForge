@@ -80,16 +80,60 @@ def extract(file, part, path):
     subprocess.run(["e2fsck", "-fn", path], check=True)
     info = subprocess.check_output(["dumpe2fs", "-h", path], text=True, stderr=subprocess.DEVNULL)
     require("has_journal" in info, "ext4 journal missing")
-    print(path.name, "free KiB:", int(re.search(r"Free blocks:\s+(\d+)", info)[1]) *
-          int(re.search(r"Block size:\s+(\d+)", info)[1]) // 1024)
+    free = int(re.search(r"Free blocks:\s+(\d+)", info)[1])
+    reserved = int(re.search(r"Reserved block count:\s+(\d+)", info)[1])
+    block = int(re.search(r"Block size:\s+(\d+)", info)[1])
+    print(path.name, "free KiB:", free * block // 1024,
+          "excluding reserved KiB:", max(0, free - reserved) * block // 1024)
     return re.search(r"Filesystem UUID:\s+(\S+)", info)[1]
 
 
 CM5 = dict(soc_family="rk3588", soc="rk3588s", som="orangepi-cm5", model_platform="rk3588")
+FULL_PRODUCTS = ("full", "full-yr7635")
+SHARED_PRODUCTS = ("minimal", *FULL_PRODUCTS)
+YR7635 = "yr7635-main-v20"
+YR_CORE = dict(soc_family="rk3576", soc="rk3576", som="yr7635-core", model_platform=None)
 BOARD_TREES = {
-    "orangepi-cm5-base": {"base": "rk3588s-orangepi-cm5-base"},
-    "orangepi-cm5-minicore-v2": dict.fromkeys(("i2c5", "uart1"), "rk3588s-orangepi-cm5-minicore"),
+    "orangepi-cm5-base": {"base": "base/rk3588s-orangepi-cm5-base"},
+    "orangepi-cm5-minicore-v2": {mux: mux + "/rk3588s-orangepi-cm5-minicore" for mux in ("i2c5", "uart1")},
+    YR7635: {"main-v20": "rk3576-yr7635-main-v20"},
 }
+
+
+def boot_layout(file, machine):
+    """Return BOOT, ROOTFS and the permitted raw loader windows in bytes."""
+    require(machine in BOARD_TREES, "unknown boot layout")
+    mib = 1 << 20
+    start = 32 * 1024
+    if machine == YR7635:
+        loaders = [("u-boot-rockchip.bin", start, 16 * mib)]
+        first = 1
+    else:
+        uboot = partition(file, 1)
+        require(uboot[4] == "UBOOT" and uboot[:2] == (8 * mib, 8 * mib)
+                and not uboot[2] & 4, "UBOOT partition")
+        loaders = [("idbloader.img", start, 8 * mib), ("u-boot.itb", 8 * mib, 16 * mib)]
+        first = 2
+    boot = partition(file, first)
+    root = partition(file, first + 1)
+    require(boot[4] == "BOOT" and boot[:2] == (16 * mib, 256 * mib) and boot[2] & 4, "BOOT partition")
+    require(root[4] == "ROOTFS" and root[0] == 272 * mib and root[1] > 0 and not root[2] & 4,
+            "ROOTFS partition")
+    require(root[3] != str(uuid.UUID(int=0)) and root[3] != boot[3], "invalid ROOTFS PARTUUID")
+    return boot, root, loaders
+
+
+def check_loader(file, folder, loaders):
+    for name, start, end in loaders:
+        path = folder / name
+        size = path.stat().st_size
+        require(0 < size <= end - start, name + " outside reserved space")
+        file.seek(start)
+        data = path.read_bytes()
+        require(data == file.read(size), name + " differs from U-Boot package")
+        if folder.name == YR7635:
+            for entry in (b"bootdelay=-2", b"bootcmd=bootflow scan -bG mmc0"):
+                require(b"\0" + entry + b"\0" in data, "YR7635 missing " + entry.decode())
 
 
 def boot_paths(menu, partuuid, machine):
@@ -110,8 +154,12 @@ def boot_paths(menu, partuuid, machine):
     rel = match[1]
     require(paths["initrd"] == "/initrd.img-" + rel, menu)
     trees = BOARD_TREES.get(machine, {})
-    require(paths["fdt"] in {f"/dtb/{rel}/rockchip/{variant}/{tree}.dtb"
-                             for variant, tree in trees.items()}, "wrong board FDT")
+    require(paths["fdt"] in {f"/dtb/{rel}/rockchip/{tree}.dtb" for tree in trees.values()}, "wrong board FDT")
+    if machine == YR7635:
+        args = re.findall(r"^[ \t]+append[ \t]+(.+)$", menu, re.M)
+        require(len(args) == 1 and {"rootwait", "rw", "console=ttyFIQ0,1500000n8",
+                                    "earlycon=uart8250,mmio32,0x2ad40000"} <= set(args[0].split()),
+                "YR7635 eMMC and UART0 boot parameters")
     return rel, paths
 
 
@@ -332,8 +380,36 @@ def check_development_policy(root, installed):
         require(b"Type: symlink" in inspect(root, "stat " + unit), "telemetry agent not enabled")
 
 
-def robot_smoke(root, work, libs, installed, config, menu, user, info):
-    """Check the CM5 development profile, not all possible robot derivatives."""
+def check_cm5_runtime(root, installed, config, menu):
+    require({"roboforge-cm5-realtime", "linux-firmware-realtek"} <= installed.keys(),
+            "missing CM5 policy or firmware")
+    for path, value in (
+            ("etc/systemd/system.conf.d/60-roboforge.conf", "CPUAffinity=0-5"),
+            ("etc/systemd/system/roboforgert.slice", "AllowedCPUs=6-7"),
+            ("etc/tmpfiles.d/60-roboforge-cpu.conf", "workqueue/cpumask - - - - 3f")):
+        require(value.encode() in inspect(root, "cat /" + path), path)
+    for name in ("system", "machine", "user"):
+        path = f"/etc/systemd/system/{name}.slice.d/60-roboforge.conf"
+        require(b"AllowedCPUs=0-5" in inspect(root, "cat " + path), path)
+    for symbol in """USB_RTL8152 NO_HZ_FULL RCU_NOCB_CPU RTW88_8821CU FW_LOADER_COMPRESS_ZSTD
+                     CAN_ROCKCHIP_CANFD INV_ICM45600_I2C CPU_IDLE CPU_FREQ_GOV_PERFORMANCE
+                     CPU_FREQ_GOV_SCHEDUTIL""".split():
+        require(re.search(rf"^CONFIG_{symbol}=[ym]$", config, re.M), symbol)
+    for arg in ("nohz_full=6-7", "irqaffinity=0-5", "isolcpus=managed_irq,6-7"):
+        require(arg in menu.split(), arg)
+    firmware = "/usr/lib/firmware/rtw88/rtw8821c_fw.bin.zst"
+    require(inspect(root, "cat " + firmware).startswith(bytes.fromhex("28b52ffd")), firmware)
+    print("CM5 development policy, CPU domain and RTL8821CU firmware passed")
+
+
+def check_shared_cpus(menu):
+    for arg in menu.split():
+        require(not arg.startswith(("nohz_full=", "irqaffinity=", "isolcpus=")),
+                "unexpected CPU partition on YR7635")
+
+
+def robot_smoke(root, work, libs, installed, config, menu, user, info, machine):
+    """Check development userspace and the selected machine policy."""
     required = set("""
         build-essential cmake pkg-config libopencv-dev python3-opencv python3-dev
         python3-colcon-common-extensions python3-rosdep ros-jazzy-ros-base
@@ -342,7 +418,6 @@ def robot_smoke(root, work, libs, installed, config, menu, user, info):
         ros-jazzy-rmw-cyclonedds-cpp ros-jazzy-rmw-fastrtps-cpp ros-jazzy-xacro
         ros-jazzy-robot-state-publisher ros-jazzy-rosbag2
         docker.io docker-compose-v2 sudo sshd-regen-keys expand-on-first-boot
-        roboforge-cm5-realtime linux-firmware-realtek
         can-utils v4l-utils iw nftables wpasupplicant systemd-timesyncd
     """.split())
     require(required <= installed.keys(), f"missing packages: {required - installed.keys()}")
@@ -365,29 +440,20 @@ def robot_smoke(root, work, libs, installed, config, menu, user, info):
     for path, value in (
             ("etc/sudoers.d/90-roboforge", f"{user} ALL=(ALL:ALL) {sudo}"),
             ("etc/environment.d/50-ros2.conf", "RMW_IMPLEMENTATION=rmw_cyclonedds_cpp"),
-            ("etc/profile.d/50-ros2.sh", ". /opt/ros/jazzy/setup.sh"),
-            ("etc/systemd/system.conf.d/60-roboforge.conf", "CPUAffinity=0-5"),
-            ("etc/systemd/system/roboforgert.slice", "AllowedCPUs=6-7"),
-            ("etc/tmpfiles.d/60-roboforge-cpu.conf", "workqueue/cpumask - - - - 3f")):
+            ("etc/profile.d/50-ros2.sh", ". /opt/ros/jazzy/setup.sh")):
         require(value.encode() in inspect(root, "cat /" + path), path)
-    for name in ("system", "machine", "user"):
-        path = f"/etc/systemd/system/{name}.slice.d/60-roboforge.conf"
-        require(b"AllowedCPUs=0-5" in inspect(root, "cat " + path), path)
     for unit in ("multi-user.target.wants/docker.service", "multi-user.target.wants/containerd.service",
                  "sysinit.target.wants/systemd-timesyncd.service"):
         require(b"Type: symlink" in inspect(root, "stat /etc/systemd/system/" + unit), unit)
-    for symbol in """USB_RTL8152 PREEMPT_RT NO_HZ_FULL CPUSETS RCU_NOCB_CPU MEMCG CGROUP_PIDS CGROUP_BPF
-                     BPF_SYSCALL NAMESPACES PID_NS USER_NS NET_NS SECCOMP_FILTER OVERLAY_FS
-                     BRIDGE BRIDGE_NETFILTER VETH NF_CONNTRACK NF_NAT NF_TABLES NFT_COMPAT
-                     NFT_MASQ NFT_CT NFT_NAT NETFILTER_XT_MATCH_ADDRTYPE RTW88_8821CU
-                     FW_LOADER_COMPRESS_ZSTD CAN_ROCKCHIP_CANFD INV_ICM45600_I2C CPU_IDLE
-                     CPU_FREQ_GOV_PERFORMANCE CPU_FREQ_GOV_SCHEDUTIL""".split():
+    for symbol in """PREEMPT_RT CPUSETS MEMCG CGROUP_PIDS CGROUP_BPF BPF_SYSCALL NAMESPACES
+                     PID_NS USER_NS NET_NS SECCOMP_FILTER OVERLAY_FS BRIDGE BRIDGE_NETFILTER
+                     VETH NF_CONNTRACK NF_NAT NF_TABLES NFT_COMPAT NFT_MASQ NFT_CT NFT_NAT
+                     NETFILTER_XT_MATCH_ADDRTYPE""".split():
         require(re.search(rf"^CONFIG_{symbol}=[ym]$", config, re.M), symbol)
-    for arg in ("nohz_full=6-7", "irqaffinity=0-5", "isolcpus=managed_irq,6-7"):
-        require(arg in menu.split(), arg)
-    firmware = "/usr/lib/firmware/rtw88/rtw8821c_fw.bin.zst"
-    require(inspect(root, "cat " + firmware).startswith(bytes.fromhex("28b52ffd")), firmware)
-    print("CM5 development policy, CPU domain, container kernel and RTL8821CU firmware passed")
+    if machine == YR7635:
+        check_shared_cpus(menu)
+    else:
+        check_cm5_runtime(root, installed, config, menu)
     # Exercise the target headers, libraries and interpreter without a ROS graph.
     for source in ("/usr/include/opencv4", "/opt/ros/jazzy"):
         extract_tree(root, source, work)
@@ -599,9 +665,6 @@ def check_session(root, config, menu, installed, mode, user, host_public):
         require((pkg in installed) == (mode == name), "unexpected session selection: " + pkg)
     if mode != "none":
         require("console=tty0 console=ttyFIQ0," in menu, "expected local and serial consoles")
-        for symbol in ("VT", "VT_CONSOLE", "DRM_FBDEV_EMULATION", "FRAMEBUFFER_CONSOLE",
-                       "HID_GENERIC", "USB_HID", "INPUT_EVDEV", "DRM_ROCKCHIP"):
-            require(re.search(rf"^CONFIG_{symbol}=[ym]$", config, re.M), symbol)
     if manager:
         require((manager + ".service").encode() in inspect(root, "stat /etc/systemd/system/display-manager.service"),
                 "inactive display manager")
@@ -676,9 +739,9 @@ def check_product(root, installed, product, info, desktop, profile):
         if "bmap_sha256" not in info:
             modes.add("build")  # Legacy delivery only.
         require(info["ssh_host_mode"] in modes, "unknown SSH host policy")
-    if product not in ("minimal", "full"):
+    if product not in SHARED_PRODUCTS:
         return
-    full = product == "full"
+    full = product in FULL_PRODUCTS
     require(profile == "rt" and desktop == ("gnome" if full else "none"), "shared product mismatch")
     if info:
         require(info.get("ssh_password") and info.get("ssh_login_mode") == "build",
@@ -688,13 +751,18 @@ def check_product(root, installed, product, info, desktop, profile):
     common = {"sshd-regen-keys", "network-manager", "avahi-daemon", "libnss-mdns",
               "proxy-manager", "nm-network-access", "sudo", "expand-on-first-boot"}
     extra = {"ros-jazzy-ros-base", "ros-jazzy-ros2-control", "ros-jazzy-ros2-controllers",
-             "ros-jazzy-rmw-zenoh-cpp", "ros-jazzy-foxglove-bridge", "roboforge-cm5-realtime",
-             "libopencv-dev", "docker.io", "gnome-shell", "gdm3", "rockchip-gpu-firmware",
-             "rk-camio-full", "rkrobot-yolo", "rkrobot-llm", "rockchip-rknn-lite2",
+             "ros-jazzy-rmw-zenoh-cpp", "ros-jazzy-foxglove-bridge", "libopencv-dev",
+             "docker.io", "gnome-shell", "gdm3", "libgstreamer1.0-dev", "dronecan-tool",
              "python3-dronecan", "rkrobot-libcanard-dev", "telemetry-agent"}
+    cm5 = {"roboforge-cm5-realtime", "rockchip-gpu-firmware", "rk-camio-full", "rkrobot-yolo",
+           "rkrobot-llm", "rockchip-rknn-lite2", "gstreamer1.0-rockchip1"}
     required = common | extra if full else common
+    if product == "full":
+        required |= cm5
     require(required <= set(installed), f"missing product packages: {sorted(required - set(installed))}")
     forbidden = {"rkrobot-yolo-model", "rkrobot-llm-model", "telemetry-receiver"}
+    if product != "full":
+        forbidden.update(cm5)
     if not full:
         forbidden.update(extra)
         forbidden.update(p for p in installed if p.startswith(("ros-jazzy-", "rk-camio", "rockchip-rknn",
@@ -710,19 +778,50 @@ def check_product(root, installed, product, info, desktop, profile):
                     "missing autostart: " + unit)
 
 
-def check_cm5_metadata(info, machine, mux, profile):
+def check_board_metadata(info, machine, mux, profile):
     tree = BOARD_TREES.get(machine, {}).get(mux)
-    require(tree, "unknown CM5 board or variant")
+    require(tree, "unknown board or variant")
     if info:
-        require(info.get("dtb") == tree + ".dtb", "delivery DTB mismatch")
-    expected = dict(CM5, bsp_variant=mux, kernel_profile=profile)
-    # Older deliveries predate these fields. Reject partial new records.
-    if expected.keys() & info.keys():
+        require(info.get("dtb") == Path(tree).name + ".dtb", "delivery DTB mismatch")
+    expected = dict(YR_CORE if machine == YR7635 else CM5, bsp_variant=mux, kernel_profile=profile)
+    if machine == YR7635:
+        expected["boot_policy"] = "emmc"
+    # Older CM5 deliveries predate these fields. Reject partial new records.
+    if (machine == YR7635 and info) or expected.keys() & info.keys():
         for key, value in expected.items():
-            require(info.get(key) == value, "delivery mismatch: " + key)
+            require(key in info and info[key] == value, "delivery mismatch: " + key)
 
 
-def check_cm5_devices(board, mux, installed, desktop):
+def check_yr7635_initrd(config, entries):
+    # The minimal eMMC root must not rely on modules absent from the initrd.
+    for symbol in ("BLK_DEV_INITRD", "EFI_PARTITION", "I2C_RK3X", "MFD_RK806_I2C",
+                   "REGULATOR_RK806", "ROCKCHIP_IODOMAIN", "MMC_BLOCK",
+                   "MMC_SDHCI_OF_DWCMSHC", "EXT4_FS"):
+        require(f"CONFIG_{symbol}=y" in config.splitlines(), "missing built-in " + symbol)
+    for entry in ("scripts/local", "scripts/init-top/udev", "usr/sbin/wait-for-root",
+                  "usr/lib/udev/rules.d/60-persistent-storage.rules"):
+        require(entry in entries, "missing initramfs file " + entry)
+
+
+def check_yr7635_devices(board):
+    def prop(node, key):
+        return subprocess.check_output(["fdtget", board, node, key], text=True).strip()
+
+    require(prop("/", "compatible").split()[0] == "yulong,yr7635-main-v20", "YR7635 DTB")
+    require(prop("/aliases", "mmc0") == prop("/__symbols__", "sdhci"), "eMMC alias")
+    require(prop("/fiq-debugger", "status") == "okay" and
+            prop("/fiq-debugger", "rockchip,serial-id") == "0", "FIQ console")
+    for name in ("sdhci", "i2c1", "tsadc", "uart0", "sdmmc", "ufs", "gmac0", "gmac1", "can1",
+                 "gpu", "rknpu", "rkisp"):
+        expected = "okay" if name in ("sdhci", "i2c1", "tsadc") else "disabled"
+        require(prop(prop("/__symbols__", name), "status") == expected, "unexpected DT status: " + name)
+
+
+def check_cm5_devices(board, mux, installed, desktop, config):
+    if desktop != "none":
+        for symbol in ("VT", "VT_CONSOLE", "DRM_FBDEV_EMULATION", "FRAMEBUFFER_CONSOLE",
+                       "HID_GENERIC", "USB_HID", "INPUT_EVDEV", "DRM_ROCKCHIP"):
+            require(re.search(rf"^CONFIG_{symbol}=[ym]$", config, re.M), symbol)
     require(("roboforge-cm5-imu" in installed) == (mux == "i2c5"), "IMU package/DTB mismatch")
     devices = ["vop", "hdmi0", "route_hdmi0"] if desktop != "none" else []
     devices.extend(["sdhci", "sdmmc"])
@@ -758,14 +857,14 @@ def main():
     p.add_argument("--ssh-password", action="store_true", help="expect SSH password login alongside keys")
     p.add_argument("--host-public-key", type=Path, help="expect this provisioned host .pub instead of first boot")
     p.add_argument("--access", nargs=2, metavar=("USER", "LOGIN.pub"), help="check init-local maintenance access")
-    p.add_argument("--robot", metavar="USER", help="run trusted CM5 development profile checks")
+    p.add_argument("--robot", metavar="USER", help="check trusted ARM64 development userspace and board policy")
     p.add_argument("--network", action="store_true",
                    help="run the trusted WIC's ARM64 Netplan generator in a temporary root")
     p.add_argument("--vision", action="store_true",
                    help="run OpenCV and GStreamer from a trusted CM5 vision WIC under QEMU")
     p.add_argument("--inference", action="store_true",
                    help="also check the trusted CM5 vision stack, NPU services and any bundled models")
-    p.add_argument("--product", choices=["minimal", "full"], help="assert a shared product")
+    p.add_argument("--product", choices=SHARED_PRODUCTS, help="assert a shared product")
     p.add_argument("--desktop", choices=["none", "cli", "xfce4", "gnome"])
     p.add_argument("--autologin", help="expected local automatic login account")
     p.add_argument("--require", nargs="*", default=[])
@@ -777,13 +876,19 @@ def main():
     machine, exports, inventory, loader, info = delivery_layout(image, args.uboot_deb)
     metadata = info or {}
     selected = metadata.get("recipe", args.product)
+    yr = machine == YR7635
+    if yr:
+        require(selected not in ("minimal", "full") and not (args.vision or args.inference),
+                "CM5 profile requested for YR7635")
+        require(not args.robot or selected == "full-yr7635", "YR7635 robot checks require full-yr7635")
+    require(yr or selected != "full-yr7635", "YR7635 product requested for CM5")
     require(not args.product or args.product == selected, "product metadata mismatch")
-    desktop = metadata.get("desktop", args.desktop or ("gnome" if selected == "full" else "none"))
+    desktop = metadata.get("desktop", args.desktop or ("gnome" if selected in FULL_PRODUCTS else "none"))
     require(not args.desktop or args.desktop == desktop, "desktop metadata mismatch")
     args.desktop = desktop
     if args.ssh_password:
         require(metadata.get("ssh_password", True), "SSH password metadata mismatch")
-    if selected in ("minimal", "full"):
+    if selected in SHARED_PRODUCTS:
         require(not args.host_public_key or metadata.get("ssh_host_mode") == "build",
                 "shared product requires first boot identity")
         args.ssh_password = True
@@ -792,31 +897,25 @@ def main():
     require("No problems found" in report, report)
     with image.open("rb") as f, tempfile.TemporaryDirectory() as temp:
         check_bmap(image, f)
-        parts = [partition(f, n) for n in (1, 2, 3)]
-        require([part[4] for part in parts] == ["UBOOT", "BOOT", "ROOTFS"], "GPT labels")
-        require([part[0] for part in parts] == [n << 20 for n in (8, 16, 272)], "GPT offsets")
-        require([part[2] & 4 for part in parts] == [0, 4, 0], "legacy boot flags")
+        boot_part, root_part, loaders = boot_layout(f, machine)
         substrate = Path(temp) / "firmware"
         subprocess.run(["dpkg-deb", "-x", loader, substrate], check=True)
-        for name, offset in [("idbloader.img", 32768), ("u-boot.itb", parts[0][0])]:
-            data = (substrate / "usr/lib/u-boot" / machine / name).read_bytes()
-            f.seek(offset)
-            require(data and data == f.read(len(data)), name + " differs from U-Boot package")
+        check_loader(f, substrate / "usr/lib/u-boot" / machine, loaders)
         boot, root = Path(temp) / "boot", Path(temp) / "root"
-        bootid = extract(f, parts[1], boot)
-        rootid = extract(f, parts[2], root)
+        bootid = extract(f, boot_part, boot)
+        rootid = extract(f, root_part, root)
         fstab = inspect(root, "cat /etc/fstab").decode()
         for mount, fsid in [("/boot", bootid), ("/", rootid)]:
             entries = [line.split() for line in fstab.splitlines() if line and not line.startswith("#")]
             require([e[:3] for e in entries if len(e) > 2 and e[1] == mount] ==
                     [["UUID=" + fsid, mount, "ext4"]], fstab)
         menu = inspect(boot, "cat /extlinux/extlinux.conf").decode()
-        rel, paths = boot_paths(menu, parts[2][3], machine)
+        rel, paths = boot_paths(menu, root_part[3], machine)
         # The next package update must reproduce the factory selection on
         # mounted BOOT without retaining the staging /boot/dtb/ override.
         product = inspect(root, "cat /etc/u-boot-menu/conf.d/90-product.conf").decode().splitlines()
         params, = re.findall(r"^[ \t]+append root=\S+ (.+)$", menu, re.M)
-        require(product == ["U_BOOT_ROOT=root=PARTUUID=" + parts[2][3],
+        require(product == ["U_BOOT_ROOT=root=PARTUUID=" + root_part[3],
                             f'U_BOOT_PARAMETERS="{params}"'], "product boot parameters")
         board_conf = inspect(root, "cat /usr/share/u-boot-menu/conf.d/50-board.conf").decode().splitlines()
         fdt = paths["fdt"].removeprefix(f"/dtb/{rel}/")
@@ -827,7 +926,7 @@ def main():
         for path in paths.values():
             require(b"Type: regular" in inspect(boot, "stat " + path), path)
         config_text = inspect(boot, "cat /config-" + rel).decode()
-        profile = check_kernel(rel, config_text, metadata.get("kernel"), CM5["soc_family"])
+        profile = check_kernel(rel, config_text, metadata.get("kernel"), (YR_CORE if yr else CM5)["soc_family"])
         require(inspect(root, "cat /lib/modules/" + rel + "/modules.dep") or
                 inspect(root, "cat /usr/lib/modules/" + rel + "/modules.dep"), "module index")
         dtb = inspect(boot, "cat " + paths["fdt"])
@@ -841,6 +940,8 @@ def main():
         init = subprocess.check_output(["lsinitramfs", archive], text=True,
                                        env={**os.environ, "TMPDIR": temp}).splitlines()
         require("init" in init and "usr/lib/modules/" + rel + "/modules.dep" in init, "initramfs")
+        if yr:
+            check_yr7635_initrd(config_text, init)
         require(not inspect(root, "cat /boot/extlinux/extlinux.conf"), "duplicate menu on rootfs")
         installed = check_inventory(inventory / image.name, inspect(root, "cat /var/lib/dpkg/status").decode())
         check_product(root, installed, selected, metadata, args.desktop, profile)
@@ -857,12 +958,18 @@ def main():
                 "missing timesyncd polling policy")
         if info and info["account"]:
             check_home(root, info["account"], info["models"], info.get("calibration"))
-        check_models(root, installed, CM5["model_platform"])
+        if yr:
+            require(not any(p.startswith(("rkrobot-yolo", "rkrobot-llm", "roboforge-cm5-",
+                                          "rk-camio", "rockchip-rk", "rockchip-rga", "rockchip-npu",
+                                          "rockchip-gpu", "librockchip-mpp", "gstreamer1.0-rockchip"))
+                            for p in installed), "unexpected accelerator or CM5 package")
+        else:
+            check_models(root, installed, CM5["model_platform"])
         print("Filesystem UUIDs (BOOT, ROOTFS):", bootid, rootid)
-        print("ROOTFS PARTUUID:", parts[2][3])
-        mux = paths["fdt"].split("/")[4]
-        check_cm5_metadata(metadata, machine, mux, profile)
-        board_id = machine if mux == "base" else f"{machine}-{mux}"
+        print("ROOTFS PARTUUID:", root_part[3])
+        mux, = [key for key, tree in BOARD_TREES[machine].items() if fdt == f"rockchip/{tree}.dtb"]
+        check_board_metadata(metadata, machine, mux, profile)
+        board_id = f"{machine}-{mux}" if mux in ("i2c5", "uart1") else machine
         series = ".".join(rel.split(".")[:2])
         for pkg in ("u-boot-menu", "initramfs-tools", "linux-image-" + rel,
                     f"linux-dtb-{board_id}-{rel}",
@@ -886,7 +993,13 @@ def main():
                       args.desktop, args.autologin, host_public)
         if args.access:
             check_access(root, installed, args.access[0], Path(args.access[1]))
-        check_cm5_devices(exports / Path(paths["fdt"]).name, mux, installed, desktop)
+        board = exports / Path(paths["fdt"]).name
+        if yr:
+            check_yr7635_devices(board)
+            if desktop != "none":
+                print("YR7635 desktop checked in userspace only. Display and acceleration unverified.")
+        else:
+            check_cm5_devices(board, mux, installed, desktop, config_text)
         if args.mdns:
             label = args.mdns.encode()
             require(inspect(root, "cat /etc/hostname").strip() == label, "system hostname")
@@ -908,7 +1021,7 @@ def main():
             libs = extract_libraries(root, Path(temp), args.robot)
         if args.robot:
             robot_smoke(root, Path(temp), libs, installed, inspect(boot, "cat /config-" + rel).decode(),
-                        menu, args.robot, info or {})
+                        menu, args.robot, info or {}, machine)
         if args.network or args.robot:
             require("network-manager" in installed, "missing NetworkManager")
             network_smoke(root, Path(temp), libs)

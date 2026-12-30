@@ -24,19 +24,24 @@
 !/config/overlays/scam-ros2.yml
 !/config/products/minimal.yml
 !/config/products/full.yml
+!/config/products/full-yr7635.yml
+!/config/overlays/full-common.yml
 !/kas/base.yml
 !/kas/noble.yml
 !/kas/cm5.yml
 !/kas/rockchip.yml
 !/kas/rk3576-soc.yml
 !/config/boards/rk3576-soc.yml
+!/config/boards/yr7635-main-v20.yml
+!/kas/yr7635.yml
 !/config/boards/include/
 /config/boards/include/*
 !/config/boards/include/orangepi-cm5.yml
 !/kas/minicore.yml
 
-# External BSP checkout managed by kas.
+# Optional BSP checkouts with independent Git history.
 /layers/meta-minicore/
+/layers/meta-yr7635/
 
 # Disposable builds, nested checkouts and machine-local configuration.
 /build/

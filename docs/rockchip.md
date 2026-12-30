@@ -1,9 +1,13 @@
 # RK3588 kernel and Orange Pi CM5 BSP layers
 
+For the local RK3576 YR7635 MAIN V20 layout and boot checks, see
+[Y3](platform-architecture.md#y3). The CM5 UBOOT partition below is specific
+to the two-file loader.
+
 ## Selection and ownership
 
 `full` inherits `minimal`. The default [CM5 Base](../config/boards/orangepi-cm5-base.yml)
-is the reference target for both shared products. Each Wic targets a specific carrier.
+is the reference target for these two products. Each Wic targets a specific carrier.
 Boards resolve from `config/boards/<board>.yml`. Use `extends` to inherit
 targets and hardware defaults. The selected kas file includes its parent
 and selects any additional repositories and layers. A machine can use
@@ -61,7 +65,7 @@ accepted. Replace any previous `uboot.bootdelay` field.
 | Policy | Autoboot | Default boot targets | Bootflow |
 | --- | --- | --- | --- |
 | standard (CM5 Base) | 0, check pending input | mmc1 mmc0 nvme scsi usb | scan -bG |
-| unattended (MiniCore) | -2, skip abort check | mmc1 mmc0 | scan -bG |
+| unattended (MiniCore V2 and CM5 robot fixtures) | -2, skip abort check | mmc1 mmc0 | scan -bG |
 | debug | 1 second, allow interruption | mmc1 mmc0 nvme scsi usb pxe dhcp spi | scan -lb |
 
 The two normal modes skip global methods such as the EFI boot manager.
@@ -70,6 +74,11 @@ mmc1 is TF and mmc0 is eMMC. These are U-Boot defaults, independent of
 BootROM and SPL selection. All modes retain serial output and the single
 Extlinux entry. Skipping the abort check does not lock the console after
 boot failure. Verify physical recovery and the selected media on the board.
+
+The [CM5 Base development fixture](../tests/fixtures/recipes/cm5-robot.yml) and
+[CM5 runtime example](ros2-modules.md) use unattended boot. The separate
+YR7635 bring-up machine fixes its command to `bootflow scan -bG mmc0`
+and sets `bootdelay=-2`. Omit the CM5 policy override there. See [Y4](platform-architecture.md#y4).
 
 Inspect `RF_UBOOT_POLICY`, `RF_BOOTDELAY`, `RF_BOOT_TARGETS` and
 `RF_BOOTFLOW_FLAGS` with `./build.sh show local-mini u-boot-rockchip`.
@@ -89,11 +98,21 @@ have their own source and redistribution requirements.
 | [horizon105457/bsp-orangepi-cm5](https://github.com/horizon105457/bsp-orangepi-cm5) | `codex/cm5-v2` at `b172274338f8` | MiniCore BSP layer |
 | [horizon105457/kernel](https://github.com/horizon105457/kernel) | `develop-6.12-rkrobot-core` | [Shared Linux source](../layers/meta-roboforge-rockchip/recipes-kernel/linux/rockchip-source.inc) |
 | [horizon105457/u-boot](https://github.com/horizon105457/u-boot) | `rk35xx-cm5` | [u-boot-rockchip](../layers/meta-roboforge-rockchip/recipes-bsp/u-boot/u-boot-rockchip_2024.01.bb) |
-| [radxa/rkbin](https://github.com/radxa/rkbin) | `master` | [rkbin-rk3588](../layers/meta-roboforge-rockchip/recipes-bsp/rkbin/rkbin-rk3588_1.0.bb) |
+| [rockchip-linux/rkbin](https://github.com/rockchip-linux/rkbin) | `master` | [rkbin-rk3588](../layers/meta-roboforge-rockchip/recipes-bsp/rkbin/rkbin-rk3588_1.0.bb) |
+
+The CM5 DDR v1.08 and BL31 v1.34 bytes remain unchanged. Upstream tracks
+[DDR](https://github.com/rockchip-linux/rkbin/commit/f7f31661c5743f85379e45da76913a0563a73597) and
+[BL31](https://github.com/rockchip-linux/rkbin/commit/b95a8e92903079e7ddf1ef43e4bac22d73c2d20a)
+in separate commits in the history used for RK3576. Preserve full Git history
+in offline mirrors. The recipe checks both files against the previous
+SHA-256 values. Where enabled, delivery provenance records the checkout
+(`rkbin`) and both input commits (`rkbin_ddr`, `rkbin_bl31`).
+Use the [paired release notes](https://github.com/rockchip-linux/rkbin/blob/3e288fe814e059dd06833495f845cab04ac20a5c/doc/release/RK3588_EN.md)
+and separate board tests for any future binary upgrade.
 
 Standard and RT share one Linux revision and driver series. The [common include](../layers/meta-roboforge-rockchip/conf/machine/include/rockchip-common.inc)
-pins Linux. The [RK3588 family include](../layers/meta-roboforge-rockchip/conf/machine/include/rk3588-family.inc)
-pins U-Boot and RKBin. See the [ARM64 validation scope](platform-architecture.md). The Linux
+pins Linux and the RKBin checkout. The [RK3588 family include](../layers/meta-roboforge-rockchip/conf/machine/include/rk3588-family.inc)
+pins U-Boot and the two CM5 firmware revisions. See the [ARM64 validation scope](platform-architecture.md). The Linux
 recipe has no carrier fetch. The CM5 boot patch extends the native defconfig
 and SPL boot order. The [DTB recipe](../layers/meta-roboforge-rockchip/recipes-kernel/linux/linux-dtb-rockchip_6.12.69.bb)
 combines the common files with only the selected carrier. The imager uses

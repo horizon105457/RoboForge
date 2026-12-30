@@ -23,7 +23,6 @@ IMAGE_CLASSES += "${@bb.utils.contains('IMAGE_FSTYPES', 'wic', 'rockchip-extlinu
 # Default for optional USB adapters. Board layers select their own firmware.
 RF_WIFI_FIRMWARE ??= "linux-firmware-realtek"
 IMAGE_PREINSTALL:append = "${@' ' + d.getVar('RF_WIFI_FIRMWARE') if d.getVar('RF_WIFI') == '1' else ''}"
-RF_DEVICE_GROUPS:append = " dialout video render audio"
 
 # The package and the boot arguments describe the same CM5 CPU partition.
 RF_RT_PACKAGE = "roboforge-cm5-realtime"

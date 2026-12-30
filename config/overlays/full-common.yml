@@ -1,0 +1,20 @@
+# SPDX-License-Identifier: GPL-3.0-or-later
+extends: [development.yml]
+layers: [layers/meta-roboforge-modules]
+features:
+  apt: {mode: binary}
+  desktop: {mode: gnome, browser: false, audio: false}
+  ros2:
+    discovery: localhost
+    foxglove: true
+    dds: {implementations: [fastdds, cyclonedds, zenoh]}
+  docker: {enabled: true, compose: true, autostart: true, user_access: true}
+  gstreamer: {enabled: true, plugins: [base, good, bad], tools: true, development: true}
+modules:
+  telemetry-agent:
+    enabled: true
+  dronecan-tool:
+    enabled: true
+native:
+  python3-dronecan: {}
+  rkrobot-libcanard-dev: {}

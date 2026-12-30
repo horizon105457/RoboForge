@@ -2,6 +2,7 @@
 # Only complete machines pair the kernel with a DTB and a bootloader.
 EXPAND_FSTYPES = "ext4"
 IMAGE_PREINSTALL:rockchip = "initramfs-tools"
+RF_DEVICE_GROUPS:append = " dialout video render audio"
 RF_BOARD_ID ?= "${MACHINE}"
 RF_KERNEL_META = "linux-rf-${RF_BOARD_ID}-${RF_KERNEL_SERIES}-${RF_KERNEL_PROFILE}"
 

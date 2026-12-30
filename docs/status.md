@@ -3,12 +3,19 @@
 ## ARM64 platform work
 
 [RK3576](platform-architecture.md) has standard and RT kernel package checks.
-The generic bootloader has a dry-run plan only. CM5 Base remains the shared
-image target. No additional board or accelerator support is claimed.
+The local [YR7635 MAIN V20](platform-architecture.md#y4) standard Wic passed
+offline disk checks and an isolated kernel update rehearsal. The generic
+RK3576 machine remains package-only.
+
+On 2026-12-30 both [RT development images](platform-architecture.md#full)
+built and exported successfully from local snapshots with trusted caches.
+CM5 Base `full` and YR7635 `full-yr7635` passed offline checks including
+ARM64 ROS 2 and OpenCV tests. MiniCore V2 passed show and plan only.
+Board boot, timing, peripherals and acceleration remain untested.
 
 ## RC.2 development
 
-See the [governance plan and batch evidence](rc2-governance.md). Current checks cover the host and native metadata. No RC.2 disk build or board result has been recorded.
+See the [governance plan and batch evidence](rc2-governance.md). The local ARM64 results above include changes beyond the RC.2 baseline. A clean release build and board acceptance remain open.
 
 ## RC.1 frozen source candidate
 
@@ -54,7 +61,7 @@ The full build's outer session exited with status 143 while the original
 container continued. Its captured console log ends at task 482 of 494.
 After native deployment completed, the Wic, bmap and delivery metadata
 were present. `./build.sh finish full` exported that same disk without a
-second build. A normal exit of the full launcher remains unverified.
+second build. That RC.1 run did not verify a normal launcher exit.
 Wait for the original job to finish before attempting recovery.
 
 ## Inputs and limits

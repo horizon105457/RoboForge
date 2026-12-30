@@ -17,16 +17,22 @@ RoboForge 面向机器人实时 Linux 的系统集成与交付。当前预览版
 
 [取源说明](cloud-sources.md) · [单机身份与 SSH](identity.md) · [网络恢复](network-access.md) · [主机共享与热点上网](host-sharing.md) · [代理管理](proxy-manager.md) · [本地会话](desktop.md)
 
-**板型迁移**　两个共享产品默认使用 CM5 Base。已有 MiniCore 站点配方若仅继承产品，需显式添加
+**选择 full**　Orange Pi CM5 核心板采用 RK3588S，默认载板为 CM5 Base，产品名沿用 `full`。
+YR7635 MAIN V20 采用 RK3576，产品名为 [full-yr7635](../config/products/full-yr7635.yml)，需要本地独立 BSP。
+两份 full 镜像已通过本地整盘构建和离线验收，共享 GNOME、ROS 2 和开发工具。YR7635 使用共享 CPU 和软件媒体路径。
+显示、网络硬件和加速能力见[验收范围](platform-architecture.md#full)。
+`cm5-robot` 是 Orange Pi CM5 的测试配方，`robot.yml` 是软件叠加层。
+
+**板型迁移**　`minimal` 和 `full` 默认使用 CM5 Base。已有 MiniCore 站点配方若仅继承产品，需显式添加
 `board: orangepi-cm5-minicore-v2`。该板默认选择 I2C5 IMU，设置 `hardware: {imu: false}`
 可切换到 UART1。首次选择 MiniCore 需[准备私有 BSP 层](cloud-sources.md#optional-bsp-layer)。用 `./build.sh show local-NAME` 核对 MACHINE、DTB_FILES 和 KERNEL_NAME。
 更换底板也会改变系统分区 PARTUUID。两种底板的 Wic 不可混刷，详见[硬件适配](rockchip.md)。
 
-两个产品构建前均需审阅并接受 [DDR 和 BL31 固件协议](https://github.com/radxa/rkbin/blob/cd2b28dc2c83dccdd99266bb2c43ea525bbf6c18/LICENSE.TXT)。建议使用私有父目录，源码根目录须能由无特权构建用户遍历。
+各产品构建前均需审阅并接受 [DDR 和 BL31 固件协议](https://github.com/rockchip-linux/rkbin/blob/3e288fe814e059dd06833495f845cab04ac20a5c/LICENSE)。建议使用私有父目录，源码根目录须能由无特权构建用户遍历。
 
 ### U-Boot 自动启动
 
-两个共享产品都继承板型默认值。若要切换策略，在本地配方中设置下列字段。
+各产品继承板型默认值。若要切换 CM5 启动策略，在本地配方中设置下列字段。
 
 ```yaml
 uboot:
@@ -36,10 +42,11 @@ uboot:
 | 策略 | 自动启动前的串口输入 | U-Boot 扫描顺序 |
 | --- | --- | --- |
 | `standard`（CM5 Base 默认） | 不倒计时，检查已有输入 | TF、eMMC、NVMe、SCSI、USB |
-| `unattended`（MiniCore 默认） | 不倒计时，跳过按键检测 | TF、eMMC |
+| `unattended`（MiniCore V2、cm5-robot 和无桌面控制示例） | 不倒计时，跳过按键检测 | TF、eMMC |
 | `debug` | 等待一秒，可按键中断，列出启动候选 | 保留全局方法和原厂目标，含 PXE、DHCP、SPI |
 
-只接受表中三种字符串。原先的 `uboot.bootdelay` 数值字段已移除。
+CM5 只接受表中三种字符串。原先的 `uboot.bootdelay` 数值字段已移除。
+[YR7635 本地验证配置](platform-architecture.md#y4)省略这个字段，固定从 eMMC 自动启动，跳过按键检测。无人值守模式下仍有串口日志，正常自动启动期间不能靠按键打断。
 前两种策略跳过全局启动方法。三种策略均保留串口日志和单项 Extlinux 自动启动。
 用 `./build.sh show local-NAME u-boot-rockchip` 查看策略和实际参数。
 策略随新引导固件交付，更新 Linux 内核不会改写已部署的 U-Boot。
@@ -137,7 +144,7 @@ Avahi 直接使用系统主机名，示例对应 `lab-robot-03.local`。同一�
   Foxglove 与相机实例的[直连配置](camera.md#地面站与按需启动)由本地配方选择。禁用 ROS 2 不会选入通用 ROS 层，
   显式选择 ROS 相机层的配方仍可自行引入该软件源。Docker、Compose、自启动和用户授权分别配置。
 - 首选 `system.network.nm_network_access.config_file` 引用私有 YAML，由[配网模块](network-access.md)在安装和每次启动时同步。
-  两个共享产品默认启用该模块，主动连接 `RoboForge-Setup`，示例密码 `RoboForge123`，优先级 -100。
+  共享产品默认启用该模块，主动连接 `RoboForge-Setup`，示例密码 `RoboForge123`，优先级 -100。
   指定私有 `config_file` 会整体替换示例，设为 `null` 跳过示例。维护 AP 默认密码为 `12345678`，
   可用站点文件的 `ap.auth.psk` 覆盖。
 - `system.network.networkmanager.profiles` 可选用原生 NetworkManager 文件，例如 `[local/lan.nmconnection]`。
@@ -148,7 +155,7 @@ Avahi 直接使用系统主机名，示例对应 `lab-robot-03.local`。同一�
 
 ## 使用已发布的 deb
 
-两个共享产品均通过[通用发行配方](../layers/meta-roboforge-modules/classes-recipe/roboforge-binary.bbclass)
+共享产品均通过[通用发行配方](../layers/meta-roboforge-modules/classes-recipe/roboforge-binary.bbclass)
 引用已发布的 deb，校验 SHA-256 后由 Isar 放入本地 APT 仓库。站点覆盖仍由镜像配方单独安装。
 [代理管理](proxy-manager.md)也采用这一流程。开发副本 `src/nm-network-access/` 和 `src/proxy-manager/`
 供编辑和单元测试使用，不参与产品取源。详见[配网更新与验收](network-access.md#版本与验收)。
@@ -214,7 +221,7 @@ prepare 不操作构建目录。同产品构建复用工作区，切换产品请
 | `src/bsp-orangepi-cm5/` | 可选开发仓，工作树改动不参与默认构建 |
 | `tests/` | 离线策略测试与原生配置验收 |
 
-两个产品默认使用 C.UTF-8 和 UTC。minimal 无桌面，full 使用[精简 GNOME 与 GPU](desktop.md)。
+共享产品默认使用 C.UTF-8 和 UTC。minimal 无桌面，full 使用[精简 GNOME 与 GPU](desktop.md)。
 [运行时维护](rockchip.md#kernel-and-dtb-maintenance)使用板级内核元包和 u-boot-menu，按完整版本安装内核和设备树，默认直接引导最高版本。
 早期 FAT 设备需要单独迁移，不能照搬新布局的升级流程。
 板级验收和自有签名 APT 源尚待完成。无桌面控制产品可独立选择 RT 策略，

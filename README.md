@@ -2,8 +2,8 @@
 
 [中文指南](docs/README.zh-CN.md) · [Status](docs/status.md) · [Decisions](docs/decisions.md) · [Contributing](CONTRIBUTING.md)
 
-Build Ubuntu Noble ARM64 robotics systems with kas, Isar and BitBake. Two shared
-products default to Orange Pi CM5 Base, with a shared RK3588 Linux 6.12 RT
+Build Ubuntu Noble ARM64 robotics systems with kas, Isar and BitBake. The CM5
+products default to Orange Pi CM5 Base (RK3588S), with a Linux 6.12 RT
 kernel and separate ext4 BOOT and ROOTFS partitions. Each builds a Wic
 from declared sources. Inheritance never consumes an earlier image.
 
@@ -12,14 +12,22 @@ from declared sources. Inheritance never consumes an earlier image.
 | [minimal](config/products/minimal.yml) | Bootable base, expansion, Ethernet, Wi-Fi, mDNS, SSH, sudo, [recovery AP](docs/network-access.md) and [proxy management](docs/proxy-manager.md) |
 | [full](config/products/full.yml) | GNOME on Xorg, GPU acceleration, CPU isolation, ROS 2 Jazzy, DroneCAN, [local telemetry](docs/modules.md#telemetry-release), OpenCV, Python and C++ tools, Docker, CamIO, hardware media, NPU runtimes, YOLO and LLM tools without weights |
 
-[Tested source b269c2a](docs/status.md) produced both images from empty
+[Tested source b269c2a](docs/status.md) produced both CM5 images from empty
 project caches. Both passed offline checks. The full run needed a separate
 host export. Board testing is pending.
 
-Keep device-specific recipes in Git-ignored `config/recipes/local-NAME.yml`.
-They can extend either shared product and add their own applications.
+The experimental [full-yr7635](config/products/full-yr7635.yml) targets
+YR7635 MAIN V20 (RK3576) with a [local BSP](docs/platform-architecture.md#full).
+It shares the [development environment](config/overlays/full-common.yml)
+including GNOME, ROS 2, Docker and software media. It uses shared CPUs with
+PREEMPT_RT. Both full images passed [local offline checks](docs/platform-architecture.md#full).
+Board boot, display, physical networking and acceleration still need hardware tests.
+Use `full-yr7635` as the product name in the launcher.
 
-Minimal is headless. Full selects a [GNOME debugging desktop](docs/desktop.md)
+Keep device-specific recipes in Git-ignored `config/recipes/local-NAME.yml`.
+They can extend a shared product and add their own applications.
+
+Minimal is headless. CM5 `full` selects a [GNOME debugging desktop](docs/desktop.md)
 and Panthor firmware. Review and accept the [Arm terms](layers/meta-roboforge-rockchip/NOTICE.md) and
 [RKNN SDK license](https://github.com/airockchip/rknn-toolkit2/blob/v2.5.0/LICENSE) before fetching full inputs.
 Full also uses RKAIQ for CSI. Confirm permission to use the
@@ -27,7 +35,7 @@ Full also uses RKAIQ for CSI. Confirm permission to use the
 before building. Public access to the vendor package does not establish
 permission to redistribute the CSI plugin or the image.
 
-Both profiles use UTC and C.UTF-8. Select a language,
+All three recipes use UTC and C.UTF-8. Select a language,
 time zone and login credentials in the device recipe.
 The shared products use anonymous Git and release downloads. See
 [build inputs](docs/cloud-sources.md) for the pinned dependencies and
@@ -41,7 +49,7 @@ and set `board: orangepi-cm5-minicore-v2` in a site recipe.
 Do not cross-flash carrier images. Board testing is pending.
 
 Both CM5 products fetch DDR and BL31 firmware. Review and accept the
-[Rockchip binary terms](https://github.com/radxa/rkbin/blob/cd2b28dc2c83dccdd99266bb2c43ea525bbf6c18/LICENSE.TXT) before building.
+[Rockchip binary terms](https://github.com/rockchip-linux/rkbin/blob/3e288fe814e059dd06833495f845cab04ac20a5c/LICENSE) before building.
 Keep the parent directory private. The checkout itself must be traversable
 by the rootless builder. A checkout created under umask 077 can fail this check.
 
@@ -182,7 +190,8 @@ Set `delivery` to the new delivery directory. Run the matching check from the pr
 
 ```sh
 ./build.sh verify "$delivery/image.wic" --product minimal         # minimal
-./build.sh verify "$delivery/image.wic" --product full            # full
+./build.sh verify "$delivery/image.wic" --product full            # CM5 Base
+./build.sh verify "$delivery/image.wic" --product full-yr7635    # YR7635 MAIN V20
 ```
 
 Builders cannot consume previous deliveries. Keep the delivery private.

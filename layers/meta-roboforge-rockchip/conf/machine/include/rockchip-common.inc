@@ -11,3 +11,7 @@ RF_KERNEL_FLAVOUR = "rf-${RF_SOC_FAMILY}"
 # Ubuntu assigns "generic" after the machine has been parsed.
 KERNEL_NAME:forcevariable = "${RF_KERNEL_VERSION}-${RF_KERNEL_FLAVOUR}-${RF_KERNEL_PROFILE}"
 KERNEL_FILE = "vmlinuz"
+
+RF_RKBIN_REV = "3e288fe814e059dd06833495f845cab04ac20a5c"
+RF_RKBIN_DDR_REV ?= "${RF_RKBIN_REV}"
+RF_RKBIN_BL31_REV ?= "${RF_RKBIN_REV}"

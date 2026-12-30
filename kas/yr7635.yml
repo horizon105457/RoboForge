@@ -1,0 +1,14 @@
+# SPDX-License-Identifier: GPL-3.0-or-later
+# Local, optional BSP. No remote or release revision has been published.
+header:
+  version: 23
+  includes:
+    - repo: roboforge
+      file: kas/rockchip.yml
+
+machine: yr7635-main-v20
+repos:
+  roboforge:
+    path: .
+    layers:
+      layers/meta-yr7635:

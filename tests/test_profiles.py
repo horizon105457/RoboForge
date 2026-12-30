@@ -47,12 +47,12 @@ class Profiles(unittest.TestCase):
         info = dict(legacy, soc_family="rk3588", soc="rk3588s", som="orangepi-cm5",
                     model_platform="rk3588", bsp_variant="uart1", kernel_profile="rt")
         for record in (legacy, info):
-            verify.check_cm5_metadata(record, MINI, "uart1", "rt")
+            verify.check_board_metadata(record, MINI, "uart1", "rt")
         for record in (dict(legacy, soc="rk3588s"), dict(info, soc="rk3576"),
                        dict(info, bsp_variant="i2c5"), dict(info, kernel_profile="standard"),
                        dict(info, model_platform="rk3576"), dict(info, dtb="wrong.dtb")):
             with self.assertRaises(ValueError):
-                verify.check_cm5_metadata(record, MINI, "uart1", "rt")
+                verify.check_board_metadata(record, MINI, "uart1", "rt")
 
     def test_shared_inventory_and_identity(self):
         packages = set("sshd-regen-keys network-manager avahi-daemon libnss-mdns proxy-manager "
@@ -74,6 +74,29 @@ class Profiles(unittest.TestCase):
             with self.assertRaises(ValueError):
                 verify.check_product(None, packages, "minimal", info, "none", "rt")
 
+    def test_full_inventory_by_platform(self):
+        common = set("""sshd-regen-keys network-manager avahi-daemon libnss-mdns proxy-manager
+            nm-network-access sudo expand-on-first-boot ros-jazzy-ros-base ros-jazzy-ros2-control
+            ros-jazzy-ros2-controllers ros-jazzy-rmw-zenoh-cpp ros-jazzy-foxglove-bridge libopencv-dev
+            docker.io gnome-shell gdm3 libgstreamer1.0-dev dronecan-tool python3-dronecan
+            rkrobot-libcanard-dev telemetry-agent""".split())
+        cm5 = set("""roboforge-cm5-realtime rockchip-gpu-firmware rk-camio-full rkrobot-yolo
+            rkrobot-llm rockchip-rknn-lite2 gstreamer1.0-rockchip1""".split())
+
+        def inspect(_, key):
+            if key == "cat /etc/machine-id":
+                return b"uninitialized"
+            return b"Type: symlink" if key.endswith(("/docker.service", "/containerd.service")) else b""
+
+        with patch.object(verify, "inspect", side_effect=inspect), patch.object(verify, "check_development_policy"):
+            verify.check_product(None, common, "full-yr7635", {}, "gnome", "rt")
+            verify.check_product(None, common | cm5, "full", {}, "gnome", "rt")
+            for invalid in (common - {"gnome-shell"}, common - {"dronecan-tool"}, *(common | {p} for p in cm5)):
+                with self.assertRaises(ValueError):
+                    verify.check_product(None, invalid, "full-yr7635", {}, "gnome", "rt")
+            with self.assertRaises(ValueError):
+                verify.check_product(None, common, "full", {}, "gnome", "rt")
+
     def test_hardware_sources_keep_image_selection(self):
         config = self.config("full")
         image = " ".join(line for line in config.splitlines() if line.startswith("IMAGE_INSTALL:append"))
@@ -84,7 +107,7 @@ class Profiles(unittest.TestCase):
 
     def test_shared_profiles(self):
         minimal, full = [self.config(p) for p in ("minimal", "full")]
-        for data in (minimal, full):
+        for data in (minimal, full, self.config("full-yr7635")):
             self.assertNotIn("telemetry-receiver", data)
             for key, value in dict(USER="robot", HOSTNAME="robot", KERNEL_PROFILE="rt",
                                    LOCALE="C.UTF-8", TIMEZONE="UTC", SPLIT_BOOT=1, MDNS=1, WIFI=1, NM_NETWORK_ACCESS=1, SUDO="passwordless",
@@ -112,6 +135,28 @@ class Profiles(unittest.TestCase):
         for item in ("opencv.inc", "ros2.inc", "docker.inc", "realtime.inc", "rk-camio-full", "rkrobot-yolo", "rkrobot-llm"):
             self.assertNotIn(item, minimal)
             self.assertIn(item, full)
+
+    def test_full_platforms(self):
+        cm5 = self.config("full")
+        yr = self.config("full-yr7635")
+        def shared(config):
+            return sorted(line for line in config.splitlines()
+                          if line.startswith(("RF_FEATURE_ROS2_", "RF_FEATURE_DOCKER_", "RF_FEATURE_APT_",
+                                              "RF_FEATURE_DESKTOP_", "RF_FEATURE_OPENCV_", "RF_FEATURE_GSTREAMER_"))
+                          and not line.startswith("RF_FEATURE_GSTREAMER_HARDWARE"))
+        self.assertEqual(shared(cm5), shared(yr))
+        for config in (cm5, yr):
+            for item in ("telemetry-agent", "dronecan-tool", "python3-dronecan", "rkrobot-libcanard-dev",
+                         'RF_FEATURE_DESKTOP_MODE = "gnome"', 'RF_FEATURE_ROS2_DDS_DEFAULT = "cyclonedds"'):
+                self.assertIn(item, config)
+        self.assertIn('RF_FEATURE_GSTREAMER_HARDWARE = "0"', yr)
+        self.assertIn('RF_FEATURE_GSTREAMER_HARDWARE = "1"', cm5)
+        for item in ("rk-camio-full", "rkrobot-yolo", "rkrobot-llm", "realtime.inc", "gpu.inc",
+                     "npu.inc", "multimedia.inc", "orangepi-cm5"):
+            self.assertNotIn(item, yr)
+        self.assertIn('RF_FEATURES = "apt gstreamer opencv ros2 docker desktop"', yr)
+        with self.assertRaises(ValueError):
+            self.config("full-yr7635", features={"realtime": {"mode": "isolated"}})
 
     def test_network_time_defaults_and_opt_out(self):
         for product in ("minimal", "full"):

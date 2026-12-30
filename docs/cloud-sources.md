@@ -40,7 +40,7 @@ Preparing these inputs does not validate APT dependencies or build a disk.
 | MPP, Rockchip GStreamer | Pinned upstream archives with local Debian changes | Review packaging changes separately from upstream code. |
 | CamIO RGA | [Rockchip 1.8.0 header](https://github.com/airockchip/librga/blob/3f9fd5176be9e1e8d9aec9e1202a0168ff205175/include/rga.h) and COPYING | Keep the Apache-2.0 notice. No librga runtime is required by this plugin. |
 | UnixFD | Ubuntu source archive and CamIO patches | Keep the upstream license and the three plugin changes together. |
-| rkbin, Realtek | Radxa commit with checked DDR/BL31 files, Ubuntu firmware package | Review the actual boot and rootfs payloads before publishing images. |
+| rkbin, Realtek | Rockchip history with separate DDR/BL31 pins and SHA-256 checks, Ubuntu firmware package | Review the actual boot and rootfs payloads before publishing images. |
 | RGA, RKAIQ | Fixed upstream RGA archive and third-party GitLab RKAIQ deb | Local packaging. Review the upstream binaries, headers and any IQ files separately. |
 | RKNN, RKLLM | Vendor runtime, headers and notices from pinned GitHub and Gitee revisions | Local packaging. Model weights are separate inputs. |
 | CamIO, YOLO, LLM | Pinned Git commits for full | Review sources, linked libraries and redistribution separately. |
