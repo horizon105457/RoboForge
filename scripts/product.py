@@ -1,9 +1,11 @@
 # SPDX-License-Identifier: GPL-3.0-or-later
 """Resolve product overlays into a native kas include, never a task graph."""
 
+import hashlib
 import ipaddress
 import json
 import re
+import subprocess
 import sys
 import uuid
 from pathlib import Path
@@ -175,9 +177,12 @@ def system_options(system, user, ssh, disk, extra_layers):
     keys, password = ssh["authorized_keys"], user["password_file"] or user.get("password")
     if not account and (keys or password or groups or sudo != "disabled" or user["linger"] or any(login.values())):
         raise ValueError("a non-root login user is required")
-    if "password_authentication" in ssh and ssh["password_authentication"] is not ssh["enabled"]:
-        raise ValueError("SSH password authentication follows ssh.enabled")
-    if not password and (sudo == "password" or ssh["enabled"]):
+    password_auth = ssh.get("password_authentication", ssh["enabled"])
+    if type(password_auth) is not bool or (password_auth and not ssh["enabled"]):
+        raise ValueError("SSH password authentication requires enabled SSH and a boolean")
+    if ssh["enabled"] and not account:
+        raise ValueError("SSH requires a non-root account")
+    if not password and (sudo == "password" or password_auth):
         raise ValueError("password authentication requires user.password")
     if not isinstance(keys, list) or (keys and not ssh["enabled"]):
         raise ValueError("SSH access requires ssh.enabled and a list of public keys")
@@ -235,7 +240,7 @@ def system_options(system, user, ssh, disk, extra_layers):
             if not ssh["enabled"]:
                 raise ValueError(f"{role}_key requires ssh.enabled")
             yield f'RF_{role.upper()}_KEY = "{local_file(path, ".key")}"'
-        mode = "provisioned" if path else "build"
+        mode = "provisioned" if path else ("firstboot" if role == "host" else "build")
         if role == "login" and not path and keys:
             mode = "external"
         yield f'RF_SSH_{role.upper()}_MODE = "{mode if ssh["enabled"] else "disabled"}"'
@@ -243,7 +248,7 @@ def system_options(system, user, ssh, disk, extra_layers):
         raise ValueError("login and host identities must differ")
 
     switches = {"NETWORK": net["enabled"], "EXPAND_ROOT": disk and storage["expand_root"],
-                "SSH": ssh["enabled"], "SSH_PASSWORD": ssh["enabled"],
+                "SSH": ssh["enabled"], "SSH_PASSWORD": password_auth,
                 "DEVICE_ACCESS": user["device_access"], "LINGER": user["linger"]}
     for key in ("wifi", "mdns", "time_sync"):
         switches[key.upper()] = net["enabled"] and net[key]
@@ -466,6 +471,13 @@ def resolve(path, pins=None, action="local"):
             config = local_file(module["config_file"], site["suffix"])
             lines.append(f'RF_{key}_CONFIG = "{config}"')
         for key, item in module.get("inputs", {}).items():
+            if pn == "camio" and key == "config":
+                if module.get("config_file") is not None:
+                    raise ValueError("camio: choose inputs.config or VIO config_file")
+                if not {"rk-camio", "rk-camio-full"}.intersection(installed):
+                    raise ValueError("camio config requires the capture package")
+                lines.append(f'RF_CAMIO_GENERIC_CONFIG = "{local_file(item, ".yaml")}"')
+                continue
             if not re.fullmatch(r"[a-zA-Z0-9_./+-]+", item) or ".." in item.split("/") or item.startswith("/"):
                 raise ValueError(f"invalid input for {pn}")
             var = name(key.replace("_", "-")).upper().replace("-", "_")
@@ -505,12 +517,43 @@ def module_inputs(saved):
     return json.loads(match.group(1))
 
 
-def render(path, output, previous=None, action="local"):
+def provenance(builder, header):
+    def git(*args):
+        return subprocess.check_output(["git", "-C", ROOT, *args], text=True).strip()
+
+    # Explicit list: never hash the whole recipe, site files or network settings.
+    keys = {"RF_FEATURES", "RF_FEATURE_DESKTOP_MODE", "RF_FEATURE_ROS2_DISTRIBUTION",
+            "RF_KERNEL_PROFILE", "RF_KERNEL_SERIES", "RF_UBOOT_POLICY", "RF_SSH_HOST_MODE",
+            "RF_SSH_LOGIN_MODE", "RF_SSH_PASSWORD", "RF_SUDO", "IMAGE_INSTALL:append",
+            "IMAGE_PREINSTALL:append", "MACHINE"}
+    public = sorted(line for line in header.splitlines() if line.partition(" = ")[0] in keys)
+    repo = (ROOT / ".git").exists()
+    return {
+        "integration": git("rev-parse", "HEAD") if repo else None,
+        "dirty": bool(git("status", "--porcelain")) if repo else None,
+        "builder": builder,
+        "isar": load_yaml(ROOT / "kas/base.yml")["repos"]["isar"]["commit"],
+        "config_sha256": hashlib.sha256("\n".join(public).encode()).hexdigest(),
+    }
+
+
+def render(path, output, previous=None, action="local", builder=None):
     pins = None
     if previous:
         saved = load_yaml(previous)
         pins = module_inputs(saved)
     base, overlay = resolve(path, pins, action)
+    headers = overlay["local_conf_header"]
+    if previous:
+        if "rf_job" in saved["local_conf_header"]:
+            headers["rf_job"] = saved["local_conf_header"]["rf_job"]
+    elif builder:
+        header = headers["zz_rf_product"]
+        if re.search(r'^RF_PASSWORD_RECIPE = "/work/config/(products/minimal|overlays/robot)\.yml"|'
+                     r'^RF_NM_NETWORK_ACCESS_CONFIG = "/work/config/network/example.yaml"', header, re.M):
+            print("Public development credentials inherited. Isolate the network and replace them "
+                  "before deployment.", file=sys.stderr)
+        headers["rf_job"] = "RF_PROVENANCE = '" + json.dumps(provenance(builder, header)) + "'\n"
     if previous and overlay != saved:
         raise ValueError("product changed since build")
     if not previous:
@@ -519,11 +562,10 @@ def render(path, output, previous=None, action="local"):
 
 
 if __name__ == "__main__":
-    import subprocess
     try:
         path, output = map(Path, sys.argv[1:3])
         action = sys.argv[3]
         print(render(path, output, output if action == "finish" else None,
-                     "prepare" if action == "build" else "local"))
+                     "prepare" if action == "build" else "local", sys.argv[4] if len(sys.argv) > 4 else None))
     except (ValueError, OSError, yaml.YAMLError, TypeError, KeyError, AttributeError, subprocess.CalledProcessError) as exc:
         sys.exit(f"RoboForge product: {exc}")

@@ -6,11 +6,11 @@ root=$(pwd -P)
 
 usage() {
     cat <<'EOF'
-Usage: ./build.sh test
+Usage: ./build.sh test [--require TEST]
        ./build.sh prepare PRODUCT [--refresh [MODULE] [--check]]
        ./build.sh init-local PRODUCT NAME [options]
        ./build.sh fixture {prepare|show|plan} NAME [RECIPE]
-       ./build.sh verify IMAGE.wic [--uboot-deb UBOOT.deb] [--robot USER] [--network] [--mdns HOSTNAME] [--vision|--inference] [--require PACKAGE ...] [--require-config MODULE ...]
+       ./build.sh verify IMAGE.wic [--product minimal|full] [--uboot-deb UBOOT.deb] [--robot USER] [--network] [--mdns HOSTNAME] [--vision|--inference] [--require PACKAGE ...] [--require-config MODULE ...]
        ./build.sh parse [PRODUCT]
        ./build.sh finish PRODUCT
        ./build.sh {show|plan} [PRODUCT [RECIPE]]
@@ -49,7 +49,18 @@ case ${1:-help} in
         shift
         exec python3 -B tests/verify_sdmmc.py "$@" ;;
     test)
-        (( $# == 1 )) || fail 'test takes no arguments'
+        if [[ $# == 3 && $2 == --require ]]; then
+            PYTHONPATH="$root:$root/tests" exec python3 -B -c '
+import sys, unittest
+suite = unittest.defaultTestLoader.loadTestsFromName(sys.argv[1])
+result = unittest.TextTestRunner(verbosity=2).run(suite)
+if result.skipped or not result.testsRun:
+    sys.exit("Required suite failed: skipped or empty selection")
+sys.exit(0 if result.wasSuccessful() else 1)
+' "$3"
+        fi
+        (( $# == 1 )) || fail 'expected test [--require TEST]'
+        bash -n tests/native.sh
         bash -n build.sh
         bash -n scripts/inside.sh
         PYTHONPATH="$root" exec python3 -B -m unittest discover -s tests -v ;;
@@ -101,9 +112,6 @@ else
     esac
 fi
 [[ -f $config && ! -L $config ]] || fail "unknown product: $product"
-if [[ $action == build && -z $recipe && $product != local-* ]]; then
-    printf '%s\n' "Public SSH password and passwordless sudo. Use an isolated network and change the password before deployment." >&2
-fi
 (( EUID != 0 )) || fail 'run as the workspace owner'
 [[ $root != *:* ]] || fail 'workspace path contains a colon'
 for dir in cache build output private cache/isar cache/identity cache/downloads cache/query.yml; do
@@ -228,7 +236,9 @@ if [[ $config == config/recipes/* || $config == config/products/* || $config == 
         overlay=build/product.yml
         [[ -f $overlay && ! -L $overlay ]] || fail 'missing or unsafe job configuration'
     fi
-    base=$(python3 -B -m scripts.product "$config" "$overlay" "$mode")
+    builder=
+    if [[ $action == build && -z $recipe ]]; then builder=$image; fi
+    base=$(python3 -B -m scripts.product "$config" "$overlay" "$mode" "$builder")
     if [[ $action == build ]]; then overlay=build/product.yml; fi
     config="$base:/work/$overlay"
 fi

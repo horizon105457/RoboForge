@@ -15,3 +15,8 @@
   from trusted sources. Build from declared inputs and keep generated
   [deliveries](directories.md), local models and [identity material](identity.md)
   out of the source tree.
+- [RC.2 governance](rc2-governance.md) separates operator login credentials
+  from SSH server identity. A registered host key survives a reflash. An
+  unregistered host gets its own identity on first boot so one disk can
+  provision multiple devices. Password login stays enabled by default.
+  Keep mutable client trust outside a first-boot delivery.

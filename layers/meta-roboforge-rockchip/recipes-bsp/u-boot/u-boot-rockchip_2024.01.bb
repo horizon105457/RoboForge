@@ -7,7 +7,7 @@ PROVIDES += "virtual/bootloader"
 
 RF_UBOOT_URI ?= "git://github.com/horizon105457/u-boot.git;protocol=https;branch=rk35xx-cm5"
 SRC_URI:prepend = "${RF_UBOOT_URI} "
-SRCREV = "62664149589378c247895ec8ab3d2db9e7439e57"
+SRCREV = "${RF_UBOOT_REV}"
 SRC_URI += "file://0002-native-spll-init.patch ${RF_UBOOT_PATCHES}"
 S = "${WORKDIR}/git"
 MAINTAINER = "RoboForge Build <build@roboforge.invalid>"

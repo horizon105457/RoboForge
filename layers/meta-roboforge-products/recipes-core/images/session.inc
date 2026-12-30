@@ -28,6 +28,7 @@ RF_NM_NETWORK_ACCESS_CONFIG ??= ""
 RF_TELEMETRY_CONFIG ??= ""
 RF_PROXY_CONFIG ??= ""
 RF_CAMIO_CONFIG ??= ""
+RF_CAMIO_GENERIC_CONFIG ??= ""
 RF_CAMIO_RIG ??= ""
 RF_FEATURE_ROS2_DISCOVERY ??= "subnet"
 RF_FEATURE_ROS2_FOXGLOVE_BIND ??= "disabled"
@@ -35,11 +36,13 @@ RF_HOST_KEY ??= ""
 RF_LOGIN_KEY ??= ""
 RF_SSH_LOGIN_MODE ??= "disabled"
 RF_SSH_HOST_MODE ??= "disabled"
-RF_ACCESS_DIR = "${TOPDIR}/access"
+# Regenerate only on a real rootfs task. Export retries reuse this task's keys.
+RF_ACCESS_DIR = "${WORKDIR}/rf-identity/access"
+do_rootfs_install[cleandirs] += "${WORKDIR}/rf-identity"
 RF_CALIBRATION_FILES ??= ""
 RF_SITE_FILES = "${RF_CALIBRATION_FILES} ${RF_NETWORK_PROFILES} ${RF_AUTHORIZED_KEYS} ${RF_PASSWORD_FILE} ${RF_PASSWORD_RECIPE} ${RF_NM_NETWORK_ACCESS_CONFIG} ${@' '.join(p + ' ' + p + '.pub' for p in (d.getVar('RF_HOST_KEY'), d.getVar('RF_LOGIN_KEY')) if p)}"
 RF_SITE_FILES:append = " ${RF_NM_NETWORK_ACCESS_RECOVERY} ${RF_TELEMETRY_CONFIG} ${RF_PROXY_CONFIG}"
-RF_SITE_FILES:append = " ${RF_CAMIO_CONFIG}"
+RF_SITE_FILES:append = " ${RF_CAMIO_CONFIG} ${RF_CAMIO_GENERIC_CONFIG}"
 RF_MDNS ??= "0"
 RF_TIME_SYNC ??= "0"
 RF_SSH ??= "0"
@@ -95,14 +98,14 @@ roboforge_session() {
             serial='${RF_SERIAL_TTY}' linger='${RF_LINGER}' \
             network='${RF_NETWORK}' nm_access='${RF_NM_NETWORK_ACCESS}' mdns='${RF_MDNS}' time_sync='${RF_TIME_SYNC}' \
             wifi_powersave='${RF_WIFI_POWERSAVE}' \
-            ssh='${RF_SSH}' ssh_password='${RF_SSH_PASSWORD}' \
+            ssh='${RF_SSH}' host_mode='${RF_SSH_HOST_MODE}' ssh_password='${RF_SSH_PASSWORD}' \
             locale='${RF_LOCALE}' zone='${RF_TIMEZONE}' expand='${RF_EXPAND_ROOT}' \
             docker_start='${RF_FEATURE_DOCKER_AUTOSTART}' \
             /bin/sh -s < '${WORKDIR}/configure-system'
-        if [ -n "${RF_RMW}${RF_CAMIO_CONFIG}" ]; then
+        if [ -n "${RF_RMW}${RF_CAMIO_CONFIG}${RF_CAMIO_GENERIC_CONFIG}" ]; then
             python3 '${WORKDIR}/configure-station' '${ROOTFSDIR}' '${RF_RMW}' \
                 '${RF_FEATURE_ROS2_DISCOVERY}' '${RF_FEATURE_ROS2_FOXGLOVE_BIND}' \
-                '${RF_CAMIO_CONFIG}' '${RF_CAMIO_RIG}'
+                '${RF_CAMIO_CONFIG}' '${RF_CAMIO_RIG}' '${RF_CAMIO_GENERIC_CONFIG}'
         fi
 EOF
     if [ -n "${RF_CALIBRATION_FILES}" ]; then
@@ -141,8 +144,10 @@ EOF
     if [ "${RF_SSH}" = 1 ]; then
         access='${RF_ACCESS_DIR}'
         sh '${WORKDIR}/prepare-ssh' "$access" '${RF_LOGIN_KEY}' '${RF_HOST_KEY}' ${RF_AUTHORIZED_KEYS}
-        run_privileged install -m600 -o root -g root "$access/host.key" '${ROOTFSDIR}/etc/ssh/ssh_host_ed25519_key'
-        run_privileged install -m644 -o root -g root "$access/host.key.pub" '${ROOTFSDIR}/etc/ssh/ssh_host_ed25519_key.pub'
+        if [ "${RF_SSH_HOST_MODE}" = provisioned ]; then
+            run_privileged install -m600 -o root -g root "$access/host.key" '${ROOTFSDIR}/etc/ssh/ssh_host_ed25519_key'
+            run_privileged install -m644 -o root -g root "$access/host.key.pub" '${ROOTFSDIR}/etc/ssh/ssh_host_ed25519_key.pub'
+        fi
         run_privileged install -Dm644 -o root -g root "$access/authorized_keys" '${ROOTFSDIR}/etc/ssh/authorized_keys/${RF_USER}'
     fi
     for input in ${RF_NETWORK_PROFILES}; do
@@ -160,6 +165,8 @@ EOF
 # Record the selected native artifacts for the host exporter. The builder
 # cannot see output/. The metadata contains no SSH key material.
 RF_SSH_CLIENT_ALIAS ??= ""
+RF_PROVENANCE ??= "{}"
+do_rootfs_install[vardeps] += "RF_PROVENANCE"
 do_deploy[postfuncs] += "${@bb.utils.contains('IMAGE_FSTYPES', 'wic', 'roboforge_delivery', '', d)}"
 python roboforge_delivery() {
     import hashlib
@@ -173,6 +180,9 @@ python roboforge_delivery() {
         "dtb": os.path.basename(d.getVar("DTB_FILES")),
         "boot_policy": d.getVar("RF_UBOOT_POLICY"),
         "account": d.getVar("RF_USER"),
+        "desktop": d.getVar("RF_FEATURE_DESKTOP_MODE"),
+        "sudo": d.getVar("RF_SUDO"),
+        "docker_access": "docker" in d.getVar("RF_LOGIN_GROUPS").split(),
         "ssh_password": d.getVar("RF_SSH_PASSWORD") == "1",
         "models": d.getVar("RF_HOME_MODELS") == "1",
         "time_sync": d.getVar("RF_TIME_SYNC") == "1",
@@ -181,6 +191,13 @@ python roboforge_delivery() {
         "foxglove": d.getVar("RF_FEATURE_ROS2_FOXGLOVE") == "1",
         "foxglove_service": d.getVar("RF_FEATURE_ROS2_FOXGLOVE_BIND") != "disabled",
     }
+    origin = json.loads(d.getVar("RF_PROVENANCE"))
+    if origin:
+        origin.update(linux=d.getVar("RF_LINUX_REV"), uboot=d.getVar("RF_UBOOT_REV"))
+        info["provenance"] = origin
+    if d.getVar("RF_CAMIO_GENERIC_CONFIG"):
+        with open(d.getVar("RF_CAMIO_GENERIC_CONFIG"), "rb") as f:
+            info["camera_config_sha256"] = hashlib.sha256(f.read()).hexdigest()
     if d.getVar("RF_CAMIO_CONFIG"):
         with open(d.getVar("RF_CAMIO_CONFIG"), "rb") as f:
             info["vio_config_sha256"] = hashlib.sha256(f.read()).hexdigest()
@@ -203,6 +220,20 @@ python roboforge_delivery() {
             "login_mode": d.getVar("RF_SSH_LOGIN_MODE"),
             "host_mode": d.getVar("RF_SSH_HOST_MODE"),
         }
-    with open(os.path.join(d.getVar("DEPLOY_DIR_IMAGE"), "roboforge.json"), "w") as f:
+        access = d.getVar("RF_ACCESS_DIR")
+        info["ssh"]["access"] = os.path.relpath(access, d.getVar("TOPDIR"))
+        files = ["login.pub", "authorized_keys"]
+        if info["ssh"]["host_mode"] == "provisioned":
+            files.append("host.key.pub")
+        info["ssh"]["checksums"] = {}
+        for name in files:
+            with open(os.path.join(access, name), "rb") as f:
+                info["ssh"]["checksums"][name] = hashlib.sha256(f.read()).hexdigest()
+    directory = d.getVar("DEPLOY_DIR_IMAGE")
+    with open(os.path.join(directory, info["image"] + ".wic.bmap"), "rb") as f:
+        info["bmap_sha256"] = hashlib.sha256(f.read()).hexdigest()
+    path = os.path.join(directory, "roboforge.json")
+    with open(path + ".pending", "w") as f:
         json.dump(info, f)
+    os.replace(path + ".pending", path)
 }

@@ -1,0 +1,10 @@
+# SPDX-License-Identifier: GPL-3.0-or-later
+features:
+  realtime: {mode: isolated}
+  ros2:
+    enabled: true
+    distribution: jazzy
+    discovery: localhost
+    dds: {implementations: [cyclonedds], default: cyclonedds}
+    control: {enabled: true, controllers: true}
+packages: [can-utils]

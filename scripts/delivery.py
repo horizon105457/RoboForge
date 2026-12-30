@@ -21,14 +21,38 @@ def digest(path):
     return sha.hexdigest()
 
 
-def client_files(out, access, ssh, user):
+def client_files(out, access, ssh, user, password):
     if access.is_symlink() or access.stat().st_mode & 0o777 != 0o700:
         raise ValueError("expected a private access directory")
+    if ssh["host_mode"] not in ("provisioned", "firstboot", "build") or ssh["login_mode"] not in (
+            "provisioned", "build", "external"):
+        raise ValueError("unknown identity mode")
+    if "access" in ssh:
+        files = {"login.pub", "authorized_keys"}
+        if ssh["host_mode"] == "provisioned":
+            files.add("host.key.pub")
+        checks = ssh["checksums"]
+        if files != checks.keys() or any((access / name).is_symlink() or
+                                         digest(access / name) != checks[name] for name in files):
+            raise ValueError("identity changed since native deployment")
     alias = ssh["alias"]
     login, host = access / "login.pub", access / "host.key.pub"
-    login_key, host_key = public_key(login), public_key(host)
-    if host_key == login_key or not host_key.startswith(b"ssh-ed25519 "):
-        raise ValueError("expected a distinct Ed25519 host public key")
+    login_key = public_key(login)
+    firstboot = ssh["host_mode"] == "firstboot"
+    known = None if firstboot else "./known_hosts"
+    fingerprints = b"login " + fingerprint(login)
+    if firstboot:
+        if host.exists() or (access / "host.key").exists():
+            raise ValueError("unexpected host identity")
+        trust = "Check the first fingerprint on the console. Trust is saved by destination in ~/.ssh/known_hosts."
+    else:
+        host_key = public_key(host)
+        if host_key == login_key or not host_key.startswith(b"ssh-ed25519 "):
+            raise ValueError("expected a distinct Ed25519 host public key")
+        (out / "host.pub").write_bytes(host_key)
+        (out / "known_hosts").write_bytes(alias.encode() + b" " + host_key)
+        fingerprints += b"host " + fingerprint(host)
+        trust = "The client checks the registered host key in ./known_hosts."
     external = ssh["login_mode"] == "external"
     if external:
         identity = f"~/.roboforge/{alias}/id_ed25519"
@@ -42,7 +66,7 @@ def client_files(out, access, ssh, user):
         if (private.stat().st_mode & 0o777 != 0o600 or
                 run("ssh-keygen", "-y", "-P", "", "-f", private).split()[:2] != login_key.split()):
             raise ValueError("delivery login key pair does not match")
-    config = ssh_config(alias, ssh["hostname"], user, "./known_hosts", identity)
+    config = ssh_config(alias, ssh["hostname"], user, known, identity, password)
     if external:
         config += "    IdentityFile ./login.pub\n"
     (out / "ssh_config").write_text(config)
@@ -51,15 +75,13 @@ def client_files(out, access, ssh, user):
         f"  ssh -F ./ssh_config {alias}\n"
         f"To use an IP address, add -o HostName=<IP> before {alias}.\n"
         f"{note}\n"
-        "The client checks known_hosts and tries public key before password.\n"
+        f"{trust}\n"
+        f"Authentication: {'public key or password' if password else 'public key only'}.\n"
         "Verify unexpected host key changes on the device console.\n"
         "Before deployment, replace the initial password, revoke debug access "
         "and assign a unique host key to each device.\n")
     (out / "login.pub").write_bytes(login_key)
-    (out / "host.pub").write_bytes(host_key)
-    (out / "known_hosts").write_bytes(alias.encode() + b" " + host_key)
-    (out / "fingerprints.txt").write_bytes(
-        b"login " + fingerprint(login) + b"host " + fingerprint(host))
+    (out / "fingerprints.txt").write_bytes(fingerprints)
 
 
 def copy(source, target):
@@ -79,6 +101,8 @@ def publish(product, deploy, output):
     machine = image.parent.name
     if info["machine"] != machine or info["image"] != image.stem:
         raise ValueError("image and native metadata disagree")
+    if "bmap_sha256" in info and digest(image.with_suffix(".wic.bmap")) != info["bmap_sha256"]:
+        raise ValueError("stale native metadata for this disk")
     dtb = info["dtb"]
     if not dtb.endswith(".dtb") or Path(dtb).name != dtb:
         raise ValueError("expected one board DTB")
@@ -108,7 +132,14 @@ def publish(product, deploy, output):
 
     ssh = info.pop("ssh", None)
     if ssh:
-        client_files(out, deploy.parents[1] / "access", ssh, info["account"])
+        if "bmap_sha256" in info and "access" not in ssh:
+            raise ValueError("missing rootfs task directory")
+        build = deploy.parents[1]
+        access = build / ssh.get("access", "access")  # RC.1 used build/access.
+        if "access" in ssh and (not access.resolve().is_relative_to((build / "tmp/work").resolve())
+                                or access.parts[-2:] != ("rf-identity", "access")):
+            raise ValueError("invalid rootfs task directory")
+        client_files(out, access, ssh, info["account"], info.get("ssh_password", True))
         info.update(ssh_alias=ssh["alias"], ssh_login_mode=ssh["login_mode"],
                     ssh_host_mode=ssh["host_mode"])
     info.update(recipe=product, created=now.isoformat(timespec="seconds"), image="image.wic",

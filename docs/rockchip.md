@@ -91,7 +91,7 @@ have their own source and redistribution requirements.
 | [horizon105457/u-boot](https://github.com/horizon105457/u-boot) | `rk35xx-cm5` | [u-boot-rockchip](../layers/meta-roboforge-rockchip/recipes-bsp/u-boot/u-boot-rockchip_2024.01.bb) |
 | [radxa/rkbin](https://github.com/radxa/rkbin) | `master` | [rkbin-rk3588](../layers/meta-roboforge-rockchip/recipes-bsp/rkbin/rkbin-rk3588_1.0.bb) |
 
-Standard and RT share one Linux revision and driver series. The Linux
+Standard and RT share one Linux revision and driver series. The [RK3588 family include](../layers/meta-roboforge-rockchip/conf/machine/include/rk3588-family.inc) pins the Linux and U-Boot commits for both the recipes and the delivery record. The Linux
 recipe has no carrier fetch. The CM5 boot patch extends the native defconfig
 and SPL boot order. The [DTB recipe](../layers/meta-roboforge-rockchip/recipes-kernel/linux/linux-dtb-rockchip_6.12.69.bb)
 combines the common files with only the selected carrier. The imager uses
@@ -105,24 +105,8 @@ the build. Check the branch history before changing a revision. If the
 commit is older than the depth limit, use a full mirror via `RF_LINUX_URI`.
 Site overrides retain the standard BitBake Git command.
 
-For a private mirror, create an ignored `config/products/local-cm5.yml`.
-For example, to change the kernel transport while retaining the same pin:
-
-```yaml
-header:
-  version: 23
-  includes:
-    - repo: roboforge
-      file: kas/cm5.yml
-repos:
-  roboforge:
-    path: .
-local_conf_header:
-  bsp_sources: |
-    RF_LINUX_URI = "git://git.example.org/robot/linux.git;protocol=https;branch=develop-6.12-rkrobot-core"
-```
-
-`RF_UBOOT_URI` and `RF_RKBIN_URI` work the same way.
+The product schema does not accept raw kas headers. Maintain site-specific
+mirror changes in a private layer and keep the pinned revisions intact.
 Advance the kas commit in `kas/minicore.yml` for a private BSP update. Increment the relevant
 package revision for every published change. Kernel and DTB recipes use
 the same vendor revision. Recheck binding headers and Kbuild interfaces
@@ -181,14 +165,14 @@ versioned dependencies and board settings. Test upgrades on disposable media.
 ## Minimal Wic check
 
 For a newly built and identified CM5 Base Wic, use the matching U-Boot deb.
-The network check runs the image's Netplan generator under QEMU.
+Omit --network for static verification. The network check runs the trusted image's Netplan generator under QEMU.
 
 ```sh
 deploy=build/tmp/deploy
 board=orangepi-cm5-base
 ./build.sh verify "$deploy/images/$board/roboforge-rootfs-ubuntu-noble-$board.wic" \
     --uboot-deb "$deploy/isar-deb/ubuntu-noble-arm64/u-boot-rockchip/u-boot-${board}_2024.01+rfr6+standard_arm64.deb" \
-    --mdns robot --network --require nm-network-access proxy-manager network-manager expand-on-first-boot sshd-regen-keys sudo
+    --product minimal --mdns robot --ssh-password --network
 ```
 
 ## SD/MMC layout
@@ -259,6 +243,6 @@ package removals and available space before every update.
 
 The [delivery](directories.md) includes the disk image, bmap, manifests,
 SBOMs and matching boot files. Verify it with `./build.sh verify "$delivery/image.wic"`.
-Current minimal builds have a public development password and build-specific SSH keys.
+Minimal uses a public development password, a build login key and first-boot SSH host keys.
 They automatically join the [public setup Wi-Fi](network-access.md) when available. Keep the [delivery credentials](identity.md) private.
 Test boot, device firmware and recovery separately before deployment.

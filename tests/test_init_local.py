@@ -49,6 +49,7 @@ class LocalIdentityTest(unittest.TestCase):
         self.assertEqual(data["extends"], ["../products/minimal.yml"])
         self.assertEqual(data["system"]["hostname"], "board")
         self.assertEqual(data["user"]["name"], "robot")
+        self.assertEqual(data["user"]["sudo"], "password")
         self.assertTrue(len(data["user"]["password"]) == 24)
         self.assertEqual(data["ssh"], {"enabled": True, "client_alias": "board",
                                         "login_key": "local/board/login.key", "host_key": "local/board/host.key"})
@@ -152,7 +153,11 @@ class LocalIdentityTest(unittest.TestCase):
         self.invoke()
         ap = yaml.safe_load((self.site / "network.yaml").read_text())["ap"]
         self.assertEqual(ap["ssid"], "RoboForge-board")
-        self.assertEqual(ap["auth"], {"mode": "wpa-psk", "psk": "12345678"})
+        self.assertEqual(ap["auth"]["mode"], "wpa-psk")
+        self.assertGreaterEqual(len(ap["auth"]["psk"]), 16)
+        other = self.root / "other.yaml"
+        init_local.recovery_profile(other, "board")
+        self.assertNotEqual(ap["auth"], yaml.safe_load(other.read_text())["ap"]["auth"])
 
     def prepare_deploy(self, mode=None):
         self.output = self.root / "output"
@@ -169,7 +174,7 @@ class LocalIdentityTest(unittest.TestCase):
                     modules={"sample": {"source": {"github": "org/sample", "branch": "main", "commit": "a"*40}}})
         if mode:
             info["ssh"] = dict(alias="board", hostname="tf-lab", login_mode=mode,
-                               host_mode="build" if mode == "build" else "provisioned")
+                               host_mode="firstboot" if mode == "build" else "provisioned")
         (images / "roboforge.json").write_text(json.dumps(info))
         for name in ("native.wic", "native.wic.bmap", "native-vmlinuz", "native-initrd.img",
                      "board.dtb", "ignored.log", "native.manifest", "native.wic.manifest",
@@ -203,6 +208,35 @@ class LocalIdentityTest(unittest.TestCase):
         subprocess.run(["sha256sum", "--quiet", "-c", "SHA256SUMS"], cwd=out, check=True)
         self.assertFalse(any(p.is_symlink() for p in out.rglob("*")))
 
+    def test_task_scoped_retry_and_stale_receipts(self):
+        import hashlib
+        images = self.prepare_deploy("build")
+        build = self.root / "build"
+        meta = images / "roboforge.json"
+        info = json.loads(meta.read_text())
+        access = build / "tmp/work/test/rf-identity/access"
+        access.parent.mkdir(parents=True)
+        (build / "access").mkdir()  # existing RC.1 material must be ignored
+        self.prepare_keys(access)
+        def sha(path):
+            return hashlib.sha256(path.read_bytes()).hexdigest()
+        info["ssh"].update(access=str(access.relative_to(build)),
+                           checksums={n: sha(access / n) for n in ("login.pub", "authorized_keys")})
+        info["provenance"] = {"builder": "original"}
+        info["bmap_sha256"] = sha(images / "native.wic.bmap")
+        meta.write_text(json.dumps(info))
+        (images / "native.wic.bmap").write_text("wrong job")
+        self.export("minimal", success=False)
+        (images / "native.wic.bmap").write_text("native.wic.bmap")
+        keys = access / "authorized_keys"
+        keys.write_text("partial")
+        self.export("minimal", success=False)
+        keys.write_bytes((access / "login.pub").read_bytes())
+        out = self.export("minimal")
+        self.assertEqual((out / "login.pub").read_bytes(), keys.read_bytes())
+        self.assertEqual(json.loads((out / "delivery.json").read_text())["provenance"], info["provenance"])
+        self.assertNotIn("tmp/work", (out / "delivery.json").read_text())
+
     def test_incomplete_delivery_is_never_published(self):
         images = self.prepare_deploy()
         (images / "native.wic.bmap").write_bytes(b"")
@@ -220,8 +254,9 @@ class LocalIdentityTest(unittest.TestCase):
         self.prepare_keys(access)
         other = self.root / "second"
         self.prepare_keys(other)
-        self.assertEqual(len({init_local.fingerprint(root / key) for root in (access, other)
-                              for key in ("login.pub", "host.key.pub")}), 4)
+        self.assertNotEqual(init_local.fingerprint(access / "login.pub"), init_local.fingerprint(other / "login.pub"))
+        for root in (access, other):
+            self.assertFalse((root / "host.key").exists())
         out = self.export("minimal")
         self.assertFalse((out / "host.key").exists())
         self.assertEqual((out / "private").stat().st_mode & 0o777, 0o700)
@@ -229,7 +264,13 @@ class LocalIdentityTest(unittest.TestCase):
         self.assertIn("ssh -F ./ssh_config board", (out / "LOGIN.txt").read_text())
         self.assertEqual((out / "private/id_ed25519").stat().st_mode & 0o777, 0o600)
         self.assertEqual((out / "login.pub").read_bytes(), (access / "authorized_keys").read_bytes())
-        self.assertEqual(init_local.public_key(out / "host.pub"), init_local.public_key(access / "host.key.pub"))
+        self.assertFalse((out / "host.pub").exists())
+        self.assertFalse((out / "known_hosts").exists())
+        self.assertNotIn(b"host ", (out / "fingerprints.txt").read_bytes())
+        conf = (out / "ssh_config").read_text()
+        self.assertNotIn("HostKeyAlias", conf)
+        self.assertIn("StrictHostKeyChecking ask", conf)
+        self.assertIn("UserKnownHostsFile ~/.ssh/known_hosts", conf)
         self.assertEqual(init_local.run("ssh-keygen", "-y", "-P", "", "-f", out / "private/id_ed25519").split()[:2],
                          init_local.public_key(out / "login.pub").split())
         self.assertIn("IdentityFile ./private/id_ed25519", (out / "ssh_config").read_text())
@@ -247,11 +288,14 @@ class LocalIdentityTest(unittest.TestCase):
                                                "ssh": {role + "_key": f"local/board/{role}.key"}}))
             header = resolve(recipe)[1]["local_conf_header"]["zz_rf_product"]
             for kind in values:
-                mode = "provisioned" if kind == role else "build"
+                mode = "provisioned" if kind == role else ("build" if kind == "login" else "firstboot")
                 self.assertIn(f'RF_SSH_{kind.upper()}_MODE = "{mode}"', header)
             for i in (1, 2):
                 self.prepare_keys(self.root / f"{role}-{i}", **values)
             for kind, pub in (("login", "login.pub"), ("host", "host.key.pub")):
+                if kind == "host" and kind != role:
+                    self.assertFalse((self.root / f"{role}-1" / pub).exists())
+                    continue
                 ids = {init_local.fingerprint(self.root / f"{role}-{i}" / pub) for i in (1, 2)}
                 if kind == role:
                     self.assertEqual(ids, {init_local.fingerprint(self.site / (kind + ".key.pub"))})
@@ -302,6 +346,21 @@ class LocalIdentityTest(unittest.TestCase):
         return subprocess.check_output(["ssh", "-G", "-F", "./ssh_config", "board"], cwd=out,
                                        stderr=subprocess.PIPE, text=True)
 
+    def test_external_key_firstboot_password_disabled(self):
+        pub = self.home / "operator"
+        init_local.generate(pub)
+        images = self.prepare_deploy("external")
+        meta = images / "roboforge.json"
+        info = json.loads(meta.read_text())
+        info["ssh"]["host_mode"] = "firstboot"
+        info["ssh_password"] = False
+        meta.write_text(json.dumps(info))
+        self.prepare_keys(self.root / "build/access", "", "", self.home / "operator.pub")
+        out = self.export("local-board")
+        self.assertFalse((out / "private").exists())
+        self.assertIn("PasswordAuthentication no", (out / "ssh_config").read_text())
+        self.assertNotIn("before password", (out / "LOGIN.txt").read_text())
+
     def test_retired_shared_parent(self):
         self.invoke(product_name="custom", success=False)
         self.assertFalse(self.recipe.exists())
@@ -320,6 +379,7 @@ class LocalIdentityTest(unittest.TestCase):
                     "--host-key", "generate", product_name="full")
         data = yaml.safe_load(self.recipe.read_text())
         self.assertEqual(data["board"], board)
+        self.assertFalse(data["features"]["docker"]["user_access"])
         self.assertEqual(data["extends"], ["../products/full.yml"])
         self.assertEqual(data["ssh"]["host_key"], "local/board/host.key")
         base, meta = resolve(self.recipe)

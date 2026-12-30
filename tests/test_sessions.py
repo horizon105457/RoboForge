@@ -130,7 +130,7 @@ class SessionTest(unittest.TestCase):
                         {"user": {"autologin": True}}, {"user": {"sudo": "password", "password_file": None}},
                         {"system": {"timezone": "../etc"}}, {"system": {"hostname": "robot.local"}},
                         {"system": {"network": {"mdns": "yes"}}}, {"system": {"locale": "zz_ZZ;sh"}},
-                        {"ssh": {"password_authentication": False}},
+                        {"ssh": {"password_authentication": 0}},
                         {"user": {"password_file": "local/../hash.hash"}},
                         {"ssh": {"enabled": False, "authorized_keys": ["local/file.pub"]}},
                         {"ssh": {"authorized_keys": ["local/../key.pub"]}}):

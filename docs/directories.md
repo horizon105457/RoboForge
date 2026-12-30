@@ -52,14 +52,18 @@ output/<recipe>-YYYYMMDD-HHMMSS/
         image.wic.{manifest,cdx.json,spdx.json}
     LOGIN.txt           # 以下文件随启用 SSH 的整盘交付
     ssh_config
-    known_hosts
+    known_hosts         # 仅固定主机身份
     login.pub
-    host.pub
+    host.pub            # 仅固定主机身份
     fingerprints.txt
     private/id_ed25519  # 仅登记外部登录公钥时省略
 ```
 
 目录名使用实际配方名（含 `local-`）和 UTC 完成时间。同名冲突拒绝覆盖。按配方筛选后按时间戳排序即可。
+登录材料按根文件系统任务隔离在 `build/tmp/work/.../rf-identity/access`。原生部署记录绑定 bmap、登录公钥和授权列表摘要，固定模式再绑定主机公钥。导出重试复用该目录，重新执行根文件系统安装时重新准备材料。缺失或错配时停止，保留现场核对原作业，不能混用其他构建的密钥。
+
+`delivery.json` 的 `provenance` 记录集成提交、Git 可见的工作区改动标记、构建器、Isar、内核和 U-Boot 提交。无 Git 的源码归档将提交和改动标记记为空。`config_sha256` 只覆盖选定功能、内核、启动策略、认证模式与包选择等公开配置，不含密码、网络配置及站点路径。它不能证明可复现性。旧交付缺少来源时应保留未知状态。`finish` 沿用原作业记录。
+
 不维护 latest、deployed 或构建索引。烧录、设备接入和部署状态由外部流程负责。
 `delivery.json` 记录配方、板型、内核、DTB、启动策略、账号、模型目录选择、时间和 Wic 摘要。
 `SHA256SUMS` 覆盖清单本身以外的全部交付文件。哈希只能核对内容一致性，操作前应确认来源。
@@ -72,7 +76,7 @@ d=output/minimal-YYYYMMDD-HHMMSS
 ```
 
 核验器自动选择同目录的引导包。原生 deploy 布局仍可显式传入 `--uboot-deb`。
-新版交付自动核对登录公钥和主机身份。启用 SSH 的镜像内包含主机私钥，交付目录可能包含登录私钥。
+新版交付自动核对登录公钥和主机身份。仅固定主机身份的镜像内包含主机私钥，交付目录可能包含登录私钥。
 整份交付与构建现场均按私有资料管理。详见[身份说明](identity.md)。
 
 ## 端侧

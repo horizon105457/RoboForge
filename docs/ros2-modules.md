@@ -1,21 +1,41 @@
 ## ROS 2 Jazzy modules
 
+For a headless controller, save this as `config/recipes/local-control.yml`
+(create the recipes directory if needed). It inherits the public development
+login and network defaults. For a dedicated device, run `./build.sh init-local minimal rover1`
+instead and append `../overlays/robot-runtime.yml` to its existing extends list.
+
+```yaml
+extends: [../products/minimal.yml, ../overlays/robot-runtime.yml]
+```
+
+Run `./build.sh prepare local-control`, then `show` and `plan` through
+the same launcher. The overlay selects localhost discovery, Cyclone DDS,
+ros2_control, CPU isolation and can-utils. A physical CAN link needs compatible
+hardware. Lists replace inherited lists. Include can-utils if overriding packages.
+The [native fixture](../tests/fixtures/recipes/robot-runtime.yml) exercises
+this combination without compiling an image.
+
+## Packaging an application
+
 Enable ROS 2 Jazzy on a Noble ARM64 product. For a standard ament_cmake
 workspace without a root debian/ directory, create a local recipe such as
 `config/recipes/local-demo.yml`. Keep site modules out of the shared registry.
 Follow the [access guide](cloud-sources.md#first-build). Keep notices in the project.
 
-    extends: [../products/full.yml]
-    modules:
-      sample-app:
-        enabled: true
-        github: OWNER/REPO
-        source:
-          build: ros2
-          branch: main
-          ros2:
-            build_depends: [ros-jazzy-rclcpp]
-            depends: [ros-jazzy-rclcpp]
+```yaml
+extends: [../products/full.yml]
+modules:
+  sample-app:
+    enabled: true
+    github: OWNER/REPO
+    source:
+      build: ros2
+      branch: main
+      ros2:
+        build_depends: [ros-jazzy-rclcpp]
+        depends: [ros-jazzy-rclcpp]
+```
 
 List target development packages under build_depends, extra runtime
 packages under depends and prerequisite Isar recipes under recipes.

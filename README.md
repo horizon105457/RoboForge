@@ -53,6 +53,8 @@ commands require Docker, flock, network access and a trusted checkout owned
 by a non-root user. Use a path without colons. The launcher pins the builder
 by digest and [Isar by commit](kas/base.yml).
 
+For headless ROS 2 control, see [robot-runtime](docs/ros2-modules.md).
+
 ### Build the shared images
 
 Review the firmware terms above before building. Use a
@@ -131,7 +133,10 @@ For a single device with its own pre-registered SSH host fingerprint:
 
 This creates a private overlay with a random initial password in `user.password`,
 SSH access and recovery credentials. Add `--password` to choose the password interactively.
-Shared builds generate distinct Ed25519 login and host keys per image.
+Shared builds generate the login key when assembling the root filesystem.
+Each device generates its own host keys and machine ID on first boot.
+Check the Ed25519 fingerprint on the console before trusting a new destination.
+Password login stays enabled unless `ssh.password_authentication` is false.
 `init-local` registers both pairs once for reuse across local builds.
 Use `--board` to select another registered BSP. Follow `LOGIN.txt` beside
 `image.wic` to connect from the delivery directory. Keep the entire delivery
@@ -140,8 +145,9 @@ leaves the corresponding private key with its operator.
 Add named networks to the generated private network.yaml. The preferred
 `system.network.nm_network_access.config_file` installs it as 90-site.yaml.
 Native keyfiles remain optional through `system.network.networkmanager.profiles`.
-Do not clone a personalized image. The default user has passwordless sudo,
-and full also grants Docker access. Review these development
+Do not clone a personalized image. New local recipes require a password for sudo
+and omit Docker group membership. Shared profiles keep passwordless sudo
+and full grants Docker access. Review these development
 permissions before deployment. See [migration and device checks](docs/cm5-acceptance.md).
 
 ## Build
@@ -171,12 +177,12 @@ rebuilding the disk or its inputs. If native metadata already exists, finish ret
 
 A successful whole disk build exports `output/<recipe>-YYYYMMDD-HHMMSS/`
 in UTC. The host needs GNU cp. From the delivery run `sha256sum -c SHA256SUMS`.
-Ensure `sgdisk`, `debugfs`, `e2fsck` and `dumpe2fs` are on PATH (often in `/usr/sbin`).
+Ensure `sgdisk`, `debugfs`, `e2fsck`, `dumpe2fs`, `dpkg-deb`, `fdtget` and `lsinitramfs` are on PATH (often in `/usr/sbin`).
 Set `delivery` to the new delivery directory. Run the matching check from the project root.
 
 ```sh
-./build.sh verify "$delivery/image.wic"                         # minimal
-./build.sh verify "$delivery/image.wic" --desktop gnome         # full
+./build.sh verify "$delivery/image.wic" --product minimal         # minimal
+./build.sh verify "$delivery/image.wic" --product full            # full
 ```
 
 Builders cannot consume previous deliveries. Keep the delivery private.

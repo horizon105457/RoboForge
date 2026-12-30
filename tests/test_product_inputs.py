@@ -82,6 +82,14 @@ class ProductInputs(unittest.TestCase):
         with self.assertRaises(ValueError):
             m.validate(selected, {})
 
+    def test_public_provenance(self):
+        header = 'RF_FEATURES = "ros2"\n'
+        origin = p.provenance("test-builder", header)
+        self.assertEqual(origin, p.provenance("test-builder", header +
+                         'RF_NETWORK_PROFILES = "/work/local/test"\nRF_PASSWORD_FILE = "secret.hash"'))
+        self.assertNotEqual(origin["config_sha256"], p.provenance("test-builder", "")["config_sha256"])
+        self.assertEqual(len(origin["isar"]), 40)
+
     def test_finish_reuses_job_inputs(self):
         with tempfile.TemporaryDirectory() as tmp:
             child = Path(tmp) / "child.yml"
@@ -89,7 +97,10 @@ class ProductInputs(unittest.TestCase):
             child.write_text(yaml.safe_dump({"extends": [str(PRODUCTS / "minimal.yml")]}))
             from unittest.mock import patch
             with patch.object(m, "inputs", return_value=fixture_modules(child)[1]):
-                base = p.render(child, overlay)
+                with patch("sys.stderr") as warning:
+                    base = p.render(child, overlay, builder="test-builder")
+                self.assertIn("Public development credentials", str(warning.write.call_args_list))
+            self.assertIn("test-builder", overlay.read_text())
             with patch.object(m, "inputs", side_effect=AssertionError):
                 self.assertEqual(p.render(child, overlay, overlay), base)
             child.write_text(child.read_text() + "packages: [htop]\n")
@@ -113,6 +124,24 @@ class ProductInputs(unittest.TestCase):
             self.assertIn("before switching products", result.stderr)
             self.assertFalse((root / "cache/identity").exists())
             self.assertEqual(marker.read_text(), "build minimal proxy-manager\n")
+
+    def test_launcher_excludes_second_job(self):
+        import fcntl
+        import os
+        import subprocess
+        with tempfile.TemporaryDirectory() as tmp:
+            root = Path(tmp)
+            (root / "build.sh").write_bytes((p.ROOT / "build.sh").read_bytes())
+            (root / "cache").mkdir()
+            lock = os.open(root / "cache", os.O_RDONLY)
+            try:
+                fcntl.flock(lock, fcntl.LOCK_EX)
+                result = subprocess.run(["bash", root / "build.sh", "init-local", "minimal", "fixture"],
+                                        capture_output=True, text=True, timeout=5)
+                self.assertIn("another build owns this workspace", result.stderr)
+                self.assertEqual(result.returncode, 2)
+            finally:
+                os.close(lock)
 
     def test_pending_image_protected_before_resolution(self):
         import subprocess

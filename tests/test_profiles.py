@@ -28,6 +28,35 @@ class Profiles(unittest.TestCase):
             path.write_text(yaml.safe_dump({"extends": [str(parent)], **values}))
             return resolve(path)[1]["local_conf_header"]["zz_rf_product"]
 
+    def test_kernel_and_preemption(self):
+        rel = "6.12.69-rf-rk3588-standard"
+        self.assertEqual(verify.check_kernel(rel, "CONFIG_PREEMPT=y", rel), "standard")
+        rt = rel.replace("standard", "rt")
+        self.assertEqual(verify.check_kernel(rt, "CONFIG_PREEMPT_RT=y", rt), "rt")
+        for name, config, expected in ((rel, "CONFIG_PREEMPT_RT=y", rel), (rt, "", rt), (rel, "", rt)):
+            with self.assertRaises(ValueError):
+                verify.check_kernel(name, config, expected)
+
+    def test_shared_inventory_and_identity(self):
+        packages = set("sshd-regen-keys network-manager avahi-daemon libnss-mdns proxy-manager "
+                       "nm-network-access sudo expand-on-first-boot".split())
+        info = dict(ssh_host_mode="firstboot", ssh_login_mode="build", ssh_password=True, bmap_sha256="test")
+        files = {"cat /etc/machine-id": b"uninitialized"}
+        with patch.object(verify, "inspect", side_effect=lambda _, key: files.get(key, b"")):
+            verify.check_product(None, packages, "minimal", info, "none", "rt")
+            verify.check_product(None, {"sshd-regen-keys"}, "local-site", info, "cli", "standard")
+            for bad in (packages - {"sudo"}, packages | {"rkrobot-yolo-model"}, packages | {"ros-jazzy-foo"}):
+                with self.assertRaises(ValueError):
+                    verify.check_product(None, bad, "minimal", info, "none", "rt")
+            for change in ({"ssh_password": False}, {"ssh_host_mode": "build"}, {"ssh_host_mode": "provisioned"}):
+                with self.assertRaises(ValueError):
+                    verify.check_product(None, packages, "minimal", {**info, **change}, "none", "rt")
+            with self.assertRaises(ValueError):
+                verify.check_product(None, packages, "full", info, "gnome", "rt")
+            files["cat /etc/machine-id"] = b"1" * 32
+            with self.assertRaises(ValueError):
+                verify.check_product(None, packages, "minimal", info, "none", "rt")
+
     def test_hardware_sources_keep_image_selection(self):
         config = self.config("full")
         image = " ".join(line for line in config.splitlines() if line.startswith("IMAGE_INSTALL:append"))
@@ -42,7 +71,7 @@ class Profiles(unittest.TestCase):
             self.assertNotIn("telemetry-receiver", data)
             for key, value in dict(USER="robot", HOSTNAME="robot", KERNEL_PROFILE="rt",
                                    LOCALE="C.UTF-8", TIMEZONE="UTC", SPLIT_BOOT=1, MDNS=1, WIFI=1, NM_NETWORK_ACCESS=1, SUDO="passwordless",
-                                   SSH=1, SSH_PASSWORD=1, SSH_HOST_MODE="build", SSH_LOGIN_MODE="build", SSH_CLIENT_ALIAS="robot",
+                                   SSH=1, SSH_PASSWORD=1, SSH_HOST_MODE="firstboot", SSH_LOGIN_MODE="build", SSH_CLIENT_ALIAS="robot",
                                    AUTOLOGIN_SERIAL=0, AUTOLOGIN_CONSOLE=0, AUTOLOGIN_DESKTOP=0).items():
                 self.assertIn(f'RF_{key} = "{value}"', data)
             self.assertIn("proxy-manager", data)
@@ -192,8 +221,11 @@ class Profiles(unittest.TestCase):
                 self.config("minimal", user={"password": invalid})
         with self.assertRaisesRegex(ValueError, "choose"):
             self.config("full", user={"password": "example", "password_file": "local/unit.hash"})
-        with self.assertRaisesRegex(ValueError, "authentication"):
-            self.config("minimal", ssh={"password_authentication": False})
+        self.assertIn('RF_SSH_PASSWORD = "0"', self.config("minimal", ssh={"password_authentication": False}))
+        for bad in ({"password_authentication": "yes"},
+                    {"enabled": False, "password_authentication": True}):
+            with self.assertRaises(ValueError):
+                self.config("minimal", ssh=bad)
 
     def test_model_verification(self):
         payload = b"model data"
@@ -382,6 +414,17 @@ class Profiles(unittest.TestCase):
             self.assertEqual(result.returncode, 2)
         subprocess.run(["sh", "-n", ROOT / "layers/meta-roboforge-products/recipes-core/images/files/configure-system"],
                        check=True)
+
+    def test_first_boot_host_service(self):
+        files = {"cat /usr/lib/systemd/system/sshd-regen-keys.service": b"ExecStart=/usr/bin/ssh-keygen -A"}
+        with patch.object(verify, "inspect", side_effect=lambda _, key: files.get(key, b"")):
+            verify.check_host_identity(None, None)
+            files["stat /etc/systemd/system/sshd-regen-keys.service.d/70-device.conf"] = b"fixed"
+            with self.assertRaises(ValueError):
+                verify.check_host_identity(None, None)
+            files.clear()
+            with self.assertRaises(ValueError):
+                verify.check_host_identity(None, None)
 
     def test_public_identity_verification(self):
         key = b"ssh-ed25519 fixture"

@@ -17,85 +17,106 @@ line = next(line for line in sys.stdin if line.startswith("RF_MODULE_INPUTS="))
 print(json.loads(shlex.split(line)[0].split("=", 1)[1])["telemetry-agent"]["source"]["commit"])' <<< "$1"
 }
 
-for product in base telemetry; do
-    metadata=$(./build.sh fixture show "$product")
-    expect "$metadata" 'DISTRO="ubuntu-noble"'
-    expect "$metadata" 'DISTRO_ARCH="arm64"'
-    expect "$metadata" 'KERNEL_IMAGE_PKG=""'
-    [[ $metadata != *generate-initrd* && $metadata != *rk3588* ]]
-    expect "$metadata" 'IMAGE_FSTYPES="tar"'
-    expect "$metadata" "DEPLOY_DIR_IMAGE=\"/work/build/tmp/deploy/images/rootfs-arm64\""
-    expect "$metadata" 'conf/distro/ubuntu-transitions.pref'
-    expect "$metadata" '--no-install-recommends'
-    if [[ $product == base ]]; then
-        expect "$metadata" 'conf/distro/noble-base-arm64.list'
-        expect "$metadata" 'systemd-sysv'
-        [[ $metadata != *telemetry-agent* ]]
-    else
-        expect "$metadata" 'conf/distro/noble-base-arm64.list'
-        expect "$metadata" 'telemetry-agent'
-        recipe=$(./build.sh fixture show telemetry telemetry-agent)
-        expect "$recipe" 'RF_MODULE_FILE="roboforge-apps.bb"'
-        expect "$recipe" 'PN="telemetry-agent"'
-        expect "$recipe" 'DEBIAN_SOURCE="telemetry-agent"'
-        expect "$recipe" 'LICENSE="MIT"'
-        expect "$recipe" 'DPKG_ARCH="all"'
-        expect "$recipe" 'ISAR_CROSS_COMPILE="0"'
-        pin=$(telemetry_pin "$recipe")
-        expect "$recipe" 'RF_GIT_BRANCH="main"'
-        expect "$recipe" "RF_GIT_REV=\"$pin\""
-        expect "$recipe" "SRCREV=\"$pin\""
+case ${1:-all} in
+    community) products=(minimal) ;;
+    full) products=(full) ;;
+    all) products=(minimal full) ;;
+    *) echo 'Expected community, full or all' >&2; exit 2 ;;
+esac
+
+if [[ ${1:-all} == all ]]; then
+    for product in base telemetry; do
+        metadata=$(./build.sh fixture show "$product")
+        expect "$metadata" 'DISTRO="ubuntu-noble"'
+        expect "$metadata" 'DISTRO_ARCH="arm64"'
+        expect "$metadata" 'KERNEL_IMAGE_PKG=""'
+        [[ $metadata != *generate-initrd* && $metadata != *rk3588* ]]
+        expect "$metadata" 'IMAGE_FSTYPES="tar"'
+        expect "$metadata" "DEPLOY_DIR_IMAGE=\"/work/build/tmp/deploy/images/rootfs-arm64\""
+        expect "$metadata" 'conf/distro/ubuntu-transitions.pref'
+        expect "$metadata" '--no-install-recommends'
+        if [[ $product == base ]]; then
+            expect "$metadata" 'conf/distro/noble-base-arm64.list'
+            expect "$metadata" 'systemd-sysv'
+            [[ $metadata != *telemetry-agent* ]]
+        else
+            expect "$metadata" 'conf/distro/noble-base-arm64.list'
+            expect "$metadata" 'telemetry-agent'
+            recipe=$(./build.sh fixture show telemetry telemetry-agent)
+            expect "$recipe" 'RF_MODULE_FILE="roboforge-apps.bb"'
+            expect "$recipe" 'PN="telemetry-agent"'
+            expect "$recipe" 'DEBIAN_SOURCE="telemetry-agent"'
+            expect "$recipe" 'LICENSE="MIT"'
+            expect "$recipe" 'DPKG_ARCH="all"'
+            expect "$recipe" 'ISAR_CROSS_COMPILE="0"'
+            pin=$(telemetry_pin "$recipe")
+            expect "$recipe" 'RF_GIT_BRANCH="main"'
+            expect "$recipe" "RF_GIT_REV=\"$pin\""
+            expect "$recipe" "SRCREV=\"$pin\""
+        fi
+        ./build.sh fixture plan "$product"
+    done
+
+    recipe=$(./build.sh fixture show telemetry-dev telemetry-agent)
+    pin=$(telemetry_pin "$recipe")
+    expect "$recipe" 'RF_MODULE_FILE="roboforge-apps.bb"'
+    expect "$recipe" 'RF_GIT_BRANCH="main"'
+    expect "$recipe" "RF_GIT_REV=\"$pin\""
+    expect "$recipe" "SRCREV=\"$pin\""
+    ./build.sh fixture plan telemetry-dev
+
+    if [[ -d layers/meta-minicore ]]; then
+        source tests/native-minicore.sh
     fi
-    ./build.sh fixture plan "$product"
-done
 
-recipe=$(./build.sh fixture show telemetry-dev telemetry-agent)
-pin=$(telemetry_pin "$recipe")
-expect "$recipe" 'RF_MODULE_FILE="roboforge-apps.bb"'
-expect "$recipe" 'RF_GIT_BRANCH="main"'
-expect "$recipe" "RF_GIT_REV=\"$pin\""
-expect "$recipe" "SRCREV=\"$pin\""
-./build.sh fixture plan telemetry-dev
-
-if [[ -d layers/meta-minicore ]]; then
-    source tests/native-minicore.sh
+    # The framework resolves the product once; verify the actual BitBake values.
+    for product in cm5-robot cm5-vision; do
+        metadata=$(./build.sh fixture show "$product")
+        expect "$metadata" 'WKS_FILE="rockchip-sdmmc.wks.in"'
+        expect "$metadata" 'RF_BSP_VARIANT="base"'
+        expect "$metadata" 'RF_KERNEL_PROFILE="rt"'
+        expect "$metadata" 'DISTRO_APT_SOURCES="conf/distro/noble-universe-arm64.list conf/distro/ros2-noble.list"'
+        expect "$metadata" 'libopencv-dev'
+        expect "$metadata" 'build-essential cmake pkg-config'
+        expect "$metadata" 'RF_HOSTNAME="robot"'
+        expect "$metadata" 'RF_MDNS="1"'
+        expect "$metadata" 'RF_RMW="rmw_cyclonedds_cpp"'
+        for pkg in python3-opencv ros-jazzy-ros-base ros-jazzy-rclpy ros-jazzy-rclcpp \
+                   ros-jazzy-ros2-control linux-firmware-realtek roboforge-cm5-realtime docker.io docker-compose-v2 avahi-daemon libnss-mdns; do
+            expect "$metadata" "$pkg"
+        done
+        if [[ $product == cm5-vision ]]; then
+            expect "$metadata" 'RF_FEATURES="realtime multimedia gstreamer opencv ros2 docker"'
+            expect "$metadata" 'librockchip-mpp1 rockchip-rga-runtime gstreamer1.0-rockchip1'
+            expect "$metadata" 'libopencv-core406t64'
+            expect "$metadata" 'gstreamer1.0-plugins-good'
+        else
+            expect "$metadata" 'RF_FEATURES="realtime opencv ros2 docker"'
+            [[ $metadata != *rockchip-rga-runtime* && $metadata != *gstreamer1.0-rockchip1* ]]
+        fi
+        ./build.sh fixture plan "$product"
+    done
 fi
 
-# The framework resolves the product once; verify the actual BitBake values.
-for product in cm5-robot cm5-vision; do
-    metadata=$(./build.sh fixture show "$product")
-    expect "$metadata" 'WKS_FILE="rockchip-sdmmc.wks.in"'
-    expect "$metadata" 'RF_BSP_VARIANT="base"'
-    expect "$metadata" 'RF_KERNEL_PROFILE="rt"'
-    expect "$metadata" 'DISTRO_APT_SOURCES="conf/distro/noble-universe-arm64.list conf/distro/ros2-noble.list"'
-    expect "$metadata" 'libopencv-dev'
-    expect "$metadata" 'build-essential cmake pkg-config'
-    expect "$metadata" 'RF_HOSTNAME="robot"'
-    expect "$metadata" 'RF_MDNS="1"'
-    expect "$metadata" 'RF_RMW="rmw_cyclonedds_cpp"'
-    for pkg in python3-opencv ros-jazzy-ros-base ros-jazzy-rclpy ros-jazzy-rclcpp \
-               ros-jazzy-ros2-control linux-firmware-realtek roboforge-cm5-realtime docker.io docker-compose-v2 avahi-daemon libnss-mdns; do
-        expect "$metadata" "$pkg"
+if [[ ${1:-all} != full ]]; then
+    metadata=$(./build.sh fixture show robot-runtime)
+    for item in 'RF_FEATURES="realtime ros2"' 'RF_RMW="rmw_cyclonedds_cpp"' ros-jazzy-ros-base \
+                ros-jazzy-ros2-control ros-jazzy-ros2-controllers roboforge-cm5-realtime can-utils; do
+        expect "$metadata" "$item"
     done
-    if [[ $product == cm5-vision ]]; then
-        expect "$metadata" 'RF_FEATURES="realtime multimedia gstreamer opencv ros2 docker"'
-        expect "$metadata" 'librockchip-mpp1 rockchip-rga-runtime gstreamer1.0-rockchip1'
-        expect "$metadata" 'libopencv-core406t64'
-        expect "$metadata" 'gstreamer1.0-plugins-good'
-    else
-        expect "$metadata" 'RF_FEATURES="realtime opencv ros2 docker"'
-        [[ $metadata != *rockchip-rga-runtime* && $metadata != *gstreamer1.0-rockchip1* ]]
-    fi
-    ./build.sh fixture plan "$product"
-done
+    for item in rockchip-rkaiq rockchip-rknn rockchip-rkllm rk-camio gnome-shell docker.io; do
+        [[ $metadata != *"$item"* ]] || { echo "Unexpected runtime package: $item" >&2; exit 1; }
+    done
+    ./build.sh fixture plan robot-runtime
+fi
 
 # Current shipping profiles share the board, boot chain and maintenance layer.
-for product in minimal full; do
+for product in "${products[@]}"; do
     metadata=$(./build.sh show "$product")
     for item in 'IMAGE_FSTYPES="wic"' 'RF_KERNEL_PROFILE="rt"' 'RF_SPLIT_BOOT="1"' \
                 'KERNEL_IMAGE_PKG="linux-rf-orangepi-cm5-base-6.12-rt"' 'KERNEL_NAME="6.12.69-rf-rk3588-rt"' \
                 'RF_MDNS="1"' 'RF_NM_NETWORK_ACCESS="1"' 'RF_USER="robot"' 'RF_SUDO="passwordless"' \
-                'RF_SSH_HOST_MODE="build"' 'RF_SSH_LOGIN_MODE="build"' 'RF_SSH_PASSWORD="1"' ' proxy-manager ' nm-network-access; do
+                'RF_SSH_HOST_MODE="firstboot"' 'RF_SSH_LOGIN_MODE="build"' 'RF_SSH_PASSWORD="1"' ' proxy-manager ' nm-network-access; do
         expect "$metadata" "$item"
     done
     expect "$metadata" 'MACHINE="orangepi-cm5-base"'

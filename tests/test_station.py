@@ -54,6 +54,35 @@ class Station(unittest.TestCase):
             with self.assertRaises(ValueError):
                 self.header(modules={"camio": {**modules["camio"], "install": [p for p in parts if p != package]}}, user=user)
 
+    def test_generic_camera(self):
+        settings = {"inputs": {"config": "local/site/front.yaml"}, "install": ["rk-camio"]}
+        lines = self.header(modules={"camio": settings})
+        self.assertIn('RF_CAMIO_GENERIC_CONFIG = "/work/local/site/front.yaml"', lines)
+        self.assertNotIn("RF_CAMIO_RIG", lines)
+        for changes in ({"install": ["rk-camio-preview"]}, {"inputs": {"config": "other.yaml"}},
+                        {"config_file": "local/site/vio.yaml"}):
+            with self.assertRaises(ValueError):
+                self.header(modules={"camio": {**settings, **changes}},
+                            user={"calibration_files": ["local/site/rig.yaml"]})
+
+    def test_install_generic_camera_only(self):
+        with tempfile.TemporaryDirectory() as tmp, patch("subprocess.run") as run:
+            root = Path(tmp)
+            (root / "etc").mkdir()
+            (root / "etc/group").write_text("video:x:44:\n")
+            path = root / "front.yaml"
+            for width in (640, 1280):
+                content = f"front: {{width: {width}}}".encode()
+                path.write_bytes(content)
+                station["install"](root, "", "localhost", "disabled", "", "", str(path))
+                run.assert_called_once_with(["install", "-D", "-o", "0", "-g", "44", "-m", "0640",
+                                             "/dev/stdin", root / "etc/camio/camera.yaml"],
+                                            input=content, check=True)
+                run.reset_mock()
+            path.write_bytes(b"")
+            with self.assertRaises(ValueError):
+                station["install"](root, "", "localhost", "disabled", "", "", str(path))
+
     def test_invalid_ros(self):
         for ros in ({"discovery": "other"}, {"dds": {"default": "zenoh"}},
                     {"foxglove": False, "foxglove_bind": ADDRESS},
@@ -93,6 +122,20 @@ class Station(unittest.TestCase):
             files = station["render"](rmw, discovery, "disabled")
             self.assertEqual("/etc/ros/cyclonedds-local.xml" in files, local)
             self.assertEqual(b"CYCLONEDDS_URI=" in files["/etc/profile.d/50-ros2.sh"], local)
+
+    def test_offline_generic(self):
+        files = {"cat /etc/group": b"video:x:44:test",
+                 "stat /etc/camio/camera.yaml": b"Type: regular Mode: 0640 User: 0 Group: 44",
+                 "cat /etc/camio/camera.yaml": b"front: {}"}
+        info = {"camera_config_sha256": hashlib.sha256(files["cat /etc/camio/camera.yaml"]).hexdigest()}
+        with patch.object(verify, "inspect", side_effect=lambda _, key: files.get(key, b"")):
+            verify.check_station(None, {"rk-camio"}, info)
+            files["cat " + station["DISPATCH"]] = b"start rk-camio-preview@vio.service"
+            with self.assertRaisesRegex(ValueError, "unexpected VIO"):
+                verify.check_station(None, {"rk-camio"}, info)
+            files["cat /etc/camio/camera.yaml"] = b"other: {}"
+            with self.assertRaisesRegex(ValueError, "digest mismatch"):
+                verify.check_station(None, {"rk-camio"}, info)
 
     def test_offline(self):
         files = station["render"]("rmw_cyclonedds_cpp", "localhost", ADDRESS, CAMERA, RIG)

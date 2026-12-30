@@ -43,7 +43,13 @@ MiniCore 选择完整运行环境或独立 CSI 时附加 OV13855 IQ，Base 不�
 
 ```yaml
 extends: [../products/minimal.yml, ../overlays/rk-camio.yml]
+modules:
+  camio:
+    install: [rk-camio]
+    inputs: {config: local/example/front.yaml}
 ```
+
+先准备本地非空 YAML 文件。`inputs.config` 只原样安装到 `/etc/camio/camera.yaml`（root:video，0640），输入内容纳入根文件系统任务校验。可省略此字段沿用包默认配置。普通配置无需标定，不启用采集或网络监听，实例、分辨率及格式由 CamIO 处理。需要 VIO 绑定、标定和网络事件时用原有的 `config_file`，二者互斥。
 
 CamIO 依赖 GLib、yaml-cpp、GStreamer 核心、base 和 good。预览另需
 `libgstrtspserver-1.0-0` 和编码插件。默认软件预设使用 `gstreamer1.0-plugins-ugly` 的 x264。

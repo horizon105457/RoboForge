@@ -8,6 +8,17 @@ from product_fixture import resolve
 
 
 class RecipeTest(unittest.TestCase):
+    def test_runtime_overlay(self):
+        fragment = read(ROOT / "config/overlays/robot-runtime.yml")
+        self.assertEqual(set(fragment), {"features", "packages"})
+        _, cfg = resolve(ROOT / "tests/fixtures/recipes/robot-runtime.yml")
+        lines = cfg["local_conf_header"]["zz_rf_product"]
+        for value in ('RF_FEATURES = "realtime ros2"', 'RF_FEATURE_ROS2_CONTROL_CONTROLLERS = "1"',
+                      'RF_FEATURE_ROS2_DDS_DEFAULT = "cyclonedds"', 'IMAGE_PREINSTALL:append = " can-utils"'):
+            self.assertIn(value, lines)
+        for name in ("camio", "rkrobot-yolo", "rkrobot-llm", "docker.inc", "desktop.inc", "npu.inc"):
+            self.assertNotIn(name, lines)
+
     def test_defaults_and_vision(self):
         base, cfg = resolve(ROOT / "tests/fixtures/recipes/cm5-robot.yml")
         self.assertEqual(base, "kas/cm5.yml")

@@ -2,7 +2,7 @@
 RF_KERNEL_BRANCH = "develop-6.12-rkrobot-core"
 RF_KERNEL_UPSTREAM = "git://github.com/horizon105457/kernel.git;protocol=https;branch=${RF_KERNEL_BRANCH}"
 RF_LINUX_URI ?= "${RF_KERNEL_UPSTREAM}"
-SRCREV = "008bd5ef4fac29e3bfda2beff9ac4c4e3ef4125c"
+SRCREV = "${RF_LINUX_REV}"
 
 # Keep site mirrors and unrelated recipes on their native Git command.
 python () {

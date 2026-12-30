@@ -20,6 +20,7 @@
 !/config/overlays/inference.yml
 !/config/overlays/rk-camio.yml
 !/config/overlays/robot.yml
+!/config/overlays/robot-runtime.yml
 !/config/overlays/scam-ros2.yml
 !/config/products/minimal.yml
 !/config/products/full.yml

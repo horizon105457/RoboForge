@@ -1,6 +1,6 @@
 # Release checks
 
-The [current candidate](status.md) passed offline image checks. Before
+The [RC.1 candidate](status.md) passed offline image checks. Before
 claiming unattended completion, repeat full with a session that captures
 the launcher's final exit status. Board checks and distribution decisions
 are tracked separately.
@@ -22,3 +22,6 @@ and skipped tests with each result. Keep credentials and site files out of logs.
    expected packages and absence of site inputs or model weights.
 5. Track [board acceptance](cm5-acceptance.md) separately. Review redistribution
    rights for each artifact before offering any binary download.
+
+Follow the [RC.2 batch plan and acceptance criteria](rc2-governance.md).
+Track deferred image and board checks separately from host results.

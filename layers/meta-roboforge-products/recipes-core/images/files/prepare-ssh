@@ -1,6 +1,6 @@
 #!/bin/sh
 # SPDX-License-Identifier: GPL-3.0-or-later
-# Run once in a fresh image workspace, outside the rootfs and shared cache.
+# Run in the rootfs task's private directory, outside the image and shared cache.
 set -eu
 umask 077
 dir=$1 login=$2 host=$3
@@ -23,16 +23,20 @@ pair() {
     fi
 }
 
-pair "$dir/host.key" "$host"
+host_public=/dev/null
+if [ -n "$host" ]; then
+    pair "$dir/host.key" "$host"
+    host_public=$dir/host.key.pub
+fi
 if [ -n "$login" ] || [ "$#" = 0 ]; then
     pair "$dir/login.key" "$login"
     set -- "$dir/login.key.pub" "$@"
 fi
 # Existing public-only registrations keep their private keys on the workstation.
-awk 'NR == FNR {host=$2; next}
+awk 'FILENAME == ARGV[1] {host=$2; next}
     !NF || /^#/ {next}
     !/^ssh-(ed25519|rsa) [A-Za-z0-9+\/]+=*( |$)/ || $2 == host {exit 1}
     !seen[$2]++ {print $1, $2; count++}
-    END {if (!count) exit 1}' "$dir/host.key.pub" "$@" > "$dir/authorized_keys" ||
+    END {if (!count) exit 1}' "$host_public" "$@" > "$dir/authorized_keys" ||
     { echo "Expected login public keys distinct from the host key" >&2; exit 1; }
 head -n 1 "$dir/authorized_keys" > "$dir/login.pub"

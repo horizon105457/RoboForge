@@ -97,7 +97,9 @@ cd ../RoboForge-full
 
 两个产品都使用[全局默认值](../config/default.yml)。桌面、GPU 固件与现场身份独立选择。
 用 `./build.sh init-local full lab-03` 为单机创建私有差分，先执行 `./build.sh prepare local-lab-03`，之后选择 `local-lab-03`。
-通用开发镜像的主机名、用户名和密码均为 `robot`，仅用于隔离调试。每次构建生成独立的登录和主机密钥对。
+无桌面机器人可用 minimal 叠加 [robot-runtime](ros2-modules.md)，保留 ROS 2 控制、实时隔离和 CAN 工具。
+
+通用开发镜像的主机名、用户名和密码均为 `robot`，仅用于隔离调试。组装根文件系统时生成登录密钥，主机密钥与 machine-id 在设备首启时生成。首次连接须对照设备控制台指纹。
 `--board` 可指定板型。本地配方可固定两对密钥。Wic 旁的 `LOGIN.txt` 说明如何使用随附的 SSH 配置。详见[单机配置](identity.md)。
 
 本地覆盖是可选的普通配方。例如在同一实验室需要区分多台设备时，可以使用
@@ -121,9 +123,9 @@ Avahi 直接使用系统主机名，示例对应 `lab-robot-03.local`。同一�
   `./build.sh plan local-lab` 预演任务图。已有镜像可以在原有 verify 命令上加
   `--mdns lab-robot-03` 核对静态配置。
 - 开发用户 `robot` 默认有免密 sudo。full 另有 Docker 权限。CLI、GUI 自动登录需显式选择。
-  串口自动登录默认关闭。SSH 开启时始终支持密码和公钥，禁止 root 登录。
+  串口自动登录默认关闭。SSH 默认支持密码和公钥，设置 `ssh.password_authentication` 为 false 可仅允许公钥，禁止 root 登录。
 - `user.sudo` 可选 `disabled`、`password`、`passwordless`。
-  `init-local` 自动生成私有初始密码，或用 `--password` 自行输入。可直接在本地配方中修改 `user.password` 字符串。
+  `init-local` 新建单机配方采用密码 sudo，默认不加入 Docker 组。自动生成私有初始密码，或用 `--password` 自行输入。可直接在本地配方中修改 `user.password` 字符串。
   兼容旧 `user.password_file` 哈希输入，单层配方只选一种。手写差分未覆盖时仍继承公开密码。
   仅在隔离的可信工作区中注入身份材料，保护构建目录和带身份的交付物，不提交凭据。
 - `user.device_access` 控制硬件提供方声明的组，`user.groups` 追加已有组。
@@ -185,7 +187,7 @@ seccomp、AppArmor 和 systempaths 限制。只使用可信的配方与源码，
 引导环境构建日志会保留每种 APT delayed-item 警告的首条记录并汇总重复次数。
 
 离线检查需要在 `PATH` 中找到 `sgdisk`、`debugfs`、`e2fsck` 和 `dumpe2fs`，通常位于 `/usr/sbin`。
-交付后在工程根目录运行 `./build.sh verify "$delivery/image.wic"`，full 需追加 `--desktop gnome`。
+交付后在工程根目录运行 `./build.sh verify "$delivery/image.wic"`，按清单识别共享产品和桌面。核验需 sgdisk、debugfs、e2fsck、dumpe2fs、dpkg-deb、fdtget 与 lsinitramfs。
 可用 `./build.sh prepare minimal` 或 `./build.sh prepare full` 提前补齐受管输入。
 获取 full 输入前请先核对[快速开始](#快速开始)中的访问权限和许可。
 full 保留 YOLO 与 LLM，默认不带模型。CamIO、YOLO、LLM 均按固定提交构建。

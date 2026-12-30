@@ -1,6 +1,10 @@
 # Build status
 
-## Frozen source candidate
+## RC.2 development
+
+See the [governance plan and batch evidence](rc2-governance.md). Current checks cover the host and native metadata. No RC.2 disk build or board result has been recorded.
+
+## RC.1 frozen source candidate
 
 [Integration commit b269c2a](https://github.com/horizon105457/RoboForge/commit/b269c2af4bf0350d98ac0d4a0298f2a13a8579a4)
 is the tested source baseline for Orange Pi CM5 Base, Ubuntu Noble ARM64

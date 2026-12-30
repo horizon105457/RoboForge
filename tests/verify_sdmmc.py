@@ -201,6 +201,26 @@ def check_station(root, installed, info):
         require("ros-jazzy-foxglove-bridge" in installed, "missing Foxglove bridge")
     bridge = info.get("foxglove_service")
     camera = info.get("vio_config_sha256")
+    generic = info.get("camera_config_sha256")
+    if camera or generic:
+        require(not (camera and generic), "conflicting camera configurations")
+        group = re.search(rb"^video:[^:]*:(\d+):", inspect(root, "cat /etc/group"), re.M)
+        require(group, "missing video group")
+        configs = {"/etc/camio/camera.yaml": camera or generic}
+        if camera:
+            configs["/etc/camio/calibration/vio/rig.yaml"] = info.get("calibration", {}).get("rig.yaml")
+        for path, digest in configs.items():
+            attrs = inspect(root, "stat " + path)
+            require(b"Type: regular" in attrs and re.search(rb"Mode:\s+0640\b", attrs)
+                    and re.search(rb"User:\s+0\s+Group:\s+" + group[1] + rb"\b", attrs),
+                    "camera permissions in " + path)
+            require(hashlib.sha256(inspect(root, "cat " + path)).hexdigest() == digest,
+                    "camera digest mismatch in " + path)
+    if generic:
+        require(not inspect(root, "stat /etc/systemd/system/sockets.target.wants/rk-camio@vio.socket")
+                and b"rk-camio-preview@vio" not in inspect(
+                    root, "cat /etc/NetworkManager/dispatcher.d/85-roboforge-station"),
+                "unexpected VIO activation")
     if not (bridge or camera):
         return
     path = "/etc/NetworkManager/dispatcher.d/85-roboforge-station"
@@ -216,16 +236,6 @@ def check_station(root, installed, info):
         require(b"start rk-camio-preview@vio.service" in dispatcher and b"Type: symlink" in inspect(
             root, "stat /etc/systemd/system/sockets.target.wants/rk-camio@vio.socket"),
             "VIO socket or preview disabled")
-        group = re.search(rb"^video:[^:]*:(\d+):", inspect(root, "cat /etc/group"), re.M)
-        require(group, "missing video group")
-        for path, digest in (("/etc/camio/camera.yaml", camera),
-                             ("/etc/camio/calibration/vio/rig.yaml", info.get("calibration", {}).get("rig.yaml"))):
-            attrs = inspect(root, "stat " + path)
-            require(b"Type: regular" in attrs and re.search(rb"Mode:\s+0640\b", attrs)
-                    and re.search(rb"User:\s+0\s+Group:\s+" + group[1] + rb"\b", attrs),
-                    "VIO permissions in " + path)
-            require(hashlib.sha256(inspect(root, "cat " + path)).hexdigest() == digest,
-                    "VIO digest mismatch in " + path)
 
 
 def check_models(root, installed):
@@ -321,7 +331,7 @@ def check_development_policy(root, installed):
         require(b"Type: symlink" in inspect(root, "stat " + unit), "telemetry agent not enabled")
 
 
-def robot_smoke(root, work, libs, installed, config, menu, user):
+def robot_smoke(root, work, libs, installed, config, menu, user, info):
     """Check the CM5 development profile, not all possible robot derivatives."""
     required = set("""
         build-essential cmake pkg-config libopencv-dev python3-opencv python3-dev
@@ -338,7 +348,9 @@ def robot_smoke(root, work, libs, installed, config, menu, user):
     check_development_policy(root, installed)
     groups = {entry[0] for line in inspect(root, "cat /etc/group").decode().splitlines()
               if (entry := line.split(":")) and user in entry[3].split(",")}
-    roles = {"docker", "video", "render", "dialout", "audio"}
+    roles = {"video", "render", "dialout", "audio"}
+    require(("docker" in groups) == info.get("docker_access", True), "Docker access mismatch")
+    sudo = "NOPASSWD: ALL" if info.get("sudo", "passwordless") == "passwordless" else "ALL"
     if "roboforge-cm5-imu" in installed:
         roles.add("robot-imu")
         rule = inspect(root, "cat /usr/lib/udev/rules.d/70-cm5-imu.rules")
@@ -350,7 +362,7 @@ def robot_smoke(root, work, libs, installed, config, menu, user):
         roles.add("rkrobot-llm")
     require(roles <= groups, f"missing groups: {roles - groups}")
     for path, value in (
-            ("etc/sudoers.d/90-roboforge", f"{user} ALL=(ALL:ALL) NOPASSWD: ALL"),
+            ("etc/sudoers.d/90-roboforge", f"{user} ALL=(ALL:ALL) {sudo}"),
             ("etc/environment.d/50-ros2.conf", "RMW_IMPLEMENTATION=rmw_cyclonedds_cpp"),
             ("etc/profile.d/50-ros2.sh", ". /opt/ros/jazzy/setup.sh"),
             ("etc/systemd/system.conf.d/60-roboforge.conf", "CPUAffinity=0-5"),
@@ -513,6 +525,10 @@ def check_host_identity(root, expected):
     names = set(re.findall(rb"/(ssh_host_[^/]+)/", inspect(root, "ls -p /etc/ssh")))
     if expected is None:
         require(not names, "embedded SSH host keys")
+        require(not inspect(root, "stat /etc/systemd/system/sshd-regen-keys.service.d/70-device.conf"),
+                "first boot host generation disabled")
+        unit = inspect(root, "cat /usr/lib/systemd/system/sshd-regen-keys.service")
+        require(b"ExecStart=/usr/bin/ssh-keygen -A" in unit.splitlines(), "missing host generation")
         return
     require(expected.suffix == ".pub" and not expected.is_symlink(), "expected a host public key")
     name = b"ssh_host_ed25519_key"
@@ -642,6 +658,57 @@ def check_session(root, config, menu, installed, mode, user, host_public):
     print("Session:", mode, target, "GPU firmware:", "rockchip-gpu-firmware" in installed)
 
 
+def check_kernel(rel, config, expected):
+    require(re.fullmatch(r"\d+\.\d+\.\d+-rf-rk3588-(rt|standard)", rel), "RK3588 release")
+    profile = rel.rsplit("-", 1)[1]
+    require(not expected or rel == expected, "kernel metadata mismatch")
+    require(("CONFIG_PREEMPT_RT=y" in config.splitlines()) == (profile == "rt"), "preemption mismatch")
+    return profile
+
+
+def check_product(root, installed, product, info, desktop, profile):
+    require(inspect(root, "cat /etc/machine-id").strip() == b"uninitialized"
+            and not inspect(root, "stat /var/lib/dbus/machine-id"), "preconfigured machine identity")
+    if info.get("ssh_host_mode"):
+        require("sshd-regen-keys" in installed, "missing SSH service")
+        modes = {"firstboot", "provisioned"}
+        if "bmap_sha256" not in info:
+            modes.add("build")  # Legacy delivery only.
+        require(info["ssh_host_mode"] in modes, "unknown SSH host policy")
+    if product not in ("minimal", "full"):
+        return
+    full = product == "full"
+    require(profile == "rt" and desktop == ("gnome" if full else "none"), "shared product mismatch")
+    if info:
+        require(info.get("ssh_password") and info.get("ssh_login_mode") == "build",
+                "shared SSH policy mismatch")
+        require(info.get("ssh_host_mode") == ("firstboot" if "bmap_sha256" in info else "build"),
+                "shared host identity mismatch")
+    common = {"sshd-regen-keys", "network-manager", "avahi-daemon", "libnss-mdns",
+              "proxy-manager", "nm-network-access", "sudo", "expand-on-first-boot"}
+    extra = {"ros-jazzy-ros-base", "ros-jazzy-ros2-control", "ros-jazzy-ros2-controllers",
+             "ros-jazzy-rmw-zenoh-cpp", "ros-jazzy-foxglove-bridge", "roboforge-cm5-realtime",
+             "libopencv-dev", "docker.io", "gnome-shell", "gdm3", "rockchip-gpu-firmware",
+             "rk-camio-full", "rkrobot-yolo", "rkrobot-llm", "rockchip-rknn-lite2",
+             "python3-dronecan", "rkrobot-libcanard-dev", "telemetry-agent"}
+    required = common | extra if full else common
+    require(required <= set(installed), f"missing product packages: {sorted(required - set(installed))}")
+    forbidden = {"rkrobot-yolo-model", "rkrobot-llm-model", "telemetry-receiver"}
+    if not full:
+        forbidden.update(extra)
+        forbidden.update(p for p in installed if p.startswith(("ros-jazzy-", "rk-camio", "rockchip-rknn",
+                                                               "rockchip-rkaiq", "rockchip-rkllm")))
+    require(not forbidden.intersection(installed), "unexpected product packages")
+    for unit in ("rkrobot-yolo.service", "rkrobot-llm.service", "foxglove-bridge.service"):
+        require(not inspect(root, "stat /etc/systemd/system/multi-user.target.wants/" + unit),
+                "unexpected autostart: " + unit)
+    if full:
+        check_development_policy(root, installed)
+        for unit in ("docker", "containerd"):
+            require(b"Type: symlink" in inspect(root, f"stat /etc/systemd/system/multi-user.target.wants/{unit}.service"),
+                    "missing autostart: " + unit)
+
+
 def main():
     p = argparse.ArgumentParser(description=__doc__)
     p.add_argument("image", type=Path)
@@ -657,7 +724,8 @@ def main():
                    help="run OpenCV and GStreamer from a trusted CM5 vision WIC under QEMU")
     p.add_argument("--inference", action="store_true",
                    help="also check the trusted CM5 vision stack, NPU services and any bundled models")
-    p.add_argument("--desktop", choices=["none", "cli", "xfce4", "gnome"], default="none")
+    p.add_argument("--product", choices=["minimal", "full"], help="assert a shared product")
+    p.add_argument("--desktop", choices=["none", "cli", "xfce4", "gnome"])
     p.add_argument("--autologin", help="expected local automatic login account")
     p.add_argument("--require", nargs="*", default=[])
     p.add_argument("--require-config", nargs="+", choices=MODULE_CONFIG_FILES, default=[],
@@ -666,6 +734,18 @@ def main():
     image = args.image
     require(image.is_file() and image.suffix == ".wic", "expected a regular Wic file")
     machine, exports, inventory, loader, info = delivery_layout(image, args.uboot_deb)
+    metadata = info or {}
+    selected = metadata.get("recipe", args.product)
+    require(not args.product or args.product == selected, "product metadata mismatch")
+    desktop = metadata.get("desktop", args.desktop or ("gnome" if selected == "full" else "none"))
+    require(not args.desktop or args.desktop == desktop, "desktop metadata mismatch")
+    args.desktop = desktop
+    if args.ssh_password:
+        require(metadata.get("ssh_password", True), "SSH password metadata mismatch")
+    if selected in ("minimal", "full"):
+        require(not args.host_public_key or metadata.get("ssh_host_mode") == "build",
+                "shared product requires first boot identity")
+        args.ssh_password = True
     os.environ["LC_ALL"] = "C"
     report = subprocess.check_output(["sgdisk", "-v", image], text=True)
     require("No problems found" in report, report)
@@ -705,7 +785,8 @@ def main():
             require(inspect(root, f"cat /etc/kernel/{stage}.d/zz-u-boot-menu"), "missing " + stage)
         for path in paths.values():
             require(b"Type: regular" in inspect(boot, "stat " + path), path)
-        require(b"CONFIG_PREEMPT_RT=y" in inspect(boot, "cat /config-" + rel), rel)
+        config_text = inspect(boot, "cat /config-" + rel).decode()
+        profile = check_kernel(rel, config_text, metadata.get("kernel"))
         require(inspect(root, "cat /lib/modules/" + rel + "/modules.dep") or
                 inspect(root, "cat /usr/lib/modules/" + rel + "/modules.dep"), "module index")
         dtb = inspect(boot, "cat " + paths["fdt"])
@@ -721,7 +802,8 @@ def main():
         require("init" in init and "usr/lib/modules/" + rel + "/modules.dep" in init, "initramfs")
         require(not inspect(root, "cat /boot/extlinux/extlinux.conf"), "duplicate menu on rootfs")
         installed = check_inventory(inventory / image.name, inspect(root, "cat /var/lib/dpkg/status").decode())
-        check_module_configs(root, installed, (info or {}).get("module_configs", {}), args.require_config)
+        check_product(root, installed, selected, metadata, args.desktop, profile)
+        check_module_configs(root, installed, metadata.get("module_configs", {}), args.require_config)
         check_station(root, installed, info or {})
         if info and "wifi_powersave" in info:
             check_wifi_powersave(root, info["wifi_powersave"])
@@ -740,23 +822,26 @@ def main():
         mux = paths["fdt"].split("/")[4]
         board_id = machine if mux == "base" else f"{machine}-{mux}"
         require(("roboforge-cm5-imu" in installed) == (mux == "i2c5"), "IMU package/DTB mismatch")
-        require(re.fullmatch(r"\d+\.\d+\.\d+-rf-rk3588-rt", rel), "RK3588 RT release")
         series = ".".join(rel.split(".")[:2])
         for pkg in ("u-boot-menu", "initramfs-tools", "linux-image-" + rel,
                     f"linux-dtb-{board_id}-{rel}",
-                    f"linux-rf-{board_id}-{series}-rt", *args.require):
+                    f"linux-rf-{board_id}-{series}-{profile}", *args.require):
             require(pkg in installed, "missing " + pkg)
         require(not any(p.startswith("roboforge-boot") for p in installed), "obsolete boot manager")
         host_public = args.host_public_key
         if info and "ssh_host_mode" in info:
             bundled = image.parent / "host.pub"
-            if host_public:
+            if info["ssh_host_mode"] == "firstboot":
+                require(not host_public and not bundled.exists() and not (image.parent / "known_hosts").exists(),
+                        "unexpected first boot host registration")
+            elif host_public:
                 require(host_public.suffix == ".pub" and not host_public.is_symlink()
                         and host_public.read_bytes().split()[:2] == bundled.read_bytes().split()[:2],
                         "unexpected delivery host key")
-            host_public = bundled
+            if info["ssh_host_mode"] != "firstboot":
+                host_public = bundled
             check_login(root, info["account"], image.parent / "login.pub")
-        check_session(root, inspect(boot, "cat /config-" + rel).decode(), menu, installed,
+        check_session(root, config_text, menu, installed,
                       args.desktop, args.autologin, host_public)
         if args.access:
             check_access(root, installed, args.access[0], Path(args.access[1]))
@@ -806,7 +891,7 @@ def main():
             libs = extract_libraries(root, Path(temp), args.robot)
         if args.robot:
             robot_smoke(root, Path(temp), libs, installed, inspect(boot, "cat /config-" + rel).decode(),
-                        menu, args.robot)
+                        menu, args.robot, info or {})
         if args.network or args.robot:
             require("network-manager" in installed, "missing NetworkManager")
             network_smoke(root, Path(temp), libs)

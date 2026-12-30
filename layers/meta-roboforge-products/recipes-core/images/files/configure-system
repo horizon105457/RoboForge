@@ -82,11 +82,13 @@ ExecStartPost=/usr/bin/ssh-keygen -E sha256 -lf /etc/ssh/ssh_host_ed25519_key.pu
 StandardOutput=journal+console
 UNIT
     echo 'HostKey /etc/ssh/ssh_host_ed25519_key' >>/etc/ssh/sshd_config.d/10-roboforge.conf
-    cat >/etc/systemd/system/sshd-regen-keys.service.d/70-device.conf <<'UNIT'
+    if [ "$host_mode" = provisioned ]; then
+        cat >/etc/systemd/system/sshd-regen-keys.service.d/70-device.conf <<'UNIT'
 [Service]
 ExecStart=
 ExecStart=/usr/bin/test -s /etc/ssh/ssh_host_ed25519_key
 UNIT
+    fi
     systemctl --no-reload enable sshd-regen-keys.service ssh.socket
 fi
 if [ "$sudo" != disabled ]; then

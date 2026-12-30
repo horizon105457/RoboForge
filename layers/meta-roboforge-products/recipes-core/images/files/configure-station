@@ -107,10 +107,15 @@ fi
     return files
 
 
-def install(root, rmw, discovery, bridge, camera, rig):
+def install(root, rmw, discovery, bridge, camera, rig, generic=""):
     root = Path(root)
     inputs = [Path(p).read_bytes() if p else None for p in (camera, rig)]
     files = render(rmw, discovery, bridge, *inputs)
+    if generic:
+        path = Path(generic)
+        if camera or rig or path.is_symlink() or not path.is_file() or not path.stat().st_size:
+            raise ValueError("invalid camera input")
+        files["/etc/camio/camera.yaml"] = path.read_bytes()
     for name, content in files.items():
         group = "0"
         mode = "0755" if name == DISPATCH else "0644"

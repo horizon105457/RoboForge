@@ -78,21 +78,22 @@ def recovery_profile(path, name):
     template = Path(__file__).resolve().parents[1] / "config/network/recovery.yaml"
     profile = yaml.safe_load(template.read_text())
     profile["ap"]["ssid"] = recovery_ssid(name)
+    profile["ap"]["auth"]["psk"] = secrets.token_urlsafe(18)
     publish(path, yaml.safe_dump(profile, sort_keys=False).encode())
 
 
-def ssh_config(name, hostname, user, known_hosts, identity):
+def ssh_config(name, hostname, user, known_hosts, identity, password=True):
+    trust = (f"    HostKeyAlias {name}\n    UserKnownHostsFile {known_hosts}\n    StrictHostKeyChecking yes\n"
+             if known_hosts else "    UserKnownHostsFile ~/.ssh/known_hosts\n    StrictHostKeyChecking ask\n")
     return (
         f"Host {name}\n"
         f"    HostName {hostname}.local\n"
         f"    User {user}\n"
-        f"    HostKeyAlias {name}\n"
-        f"    UserKnownHostsFile {known_hosts}\n"
+        f"{trust}"
         "    GlobalKnownHostsFile /dev/null\n"
-        "    StrictHostKeyChecking yes\n"
         "    HostKeyAlgorithms ssh-ed25519\n"
-        "    PreferredAuthentications publickey,password\n"
-        "    PasswordAuthentication yes\n"
+        f"    PreferredAuthentications publickey{',password' if password else ''}\n"
+        f"    PasswordAuthentication {'yes' if password else 'no'}\n"
         "    KbdInteractiveAuthentication no\n"
         "    IdentitiesOnly yes\n"
         f"    IdentityFile {identity}\n"
@@ -146,7 +147,7 @@ def initialize(args, root, home):
         path.mkdir(mode=0o700)
 
     ssh = {"enabled": True, "client_alias": name, "host_key": f"local/{name}/host.key"}
-    account = {"name": user, "password": password}
+    account = {"name": user, "password": password, "sudo": "password"}
     if args.authorized_key:
         login = public_key(args.authorized_key)
         publish(site / "login.pub", login)
@@ -174,6 +175,8 @@ def initialize(args, root, home):
         "config_file": f"local/{name}/network.yaml"}}}
     overlay = {"extends": [f"../products/{product.name}"], "system": system,
                "user": account, "ssh": ssh}
+    if args.product == "full":
+        overlay["features"] = {"docker": {"user_access": False}}
     if args.board:
         overlay["board"] = args.board
     publish(recipe, yaml.safe_dump(overlay, sort_keys=False).encode())
