@@ -121,7 +121,8 @@ class YR7635(unittest.TestCase):
         packages = {"librockchip-mpp1", "rockchip-rga-runtime", "gstreamer1.0-rockchip1"}
         record = dict(requested_packages=sorted(packages))
         config = "\n".join(f"CONFIG_{key}=y" for key in
-                           ("ROCKCHIP_MULTI_RGA", "ROCKCHIP_IOMMU", "DMA_SHARED_BUFFER", "ROCKCHIP_MPP_SERVICE"))
+                           ("ROCKCHIP_MULTI_RGA", "ROCKCHIP_IOMMU", "DMA_SHARED_BUFFER",
+                            "ROCKCHIP_MPP_SERVICE", "ROCKCHIP_MPP_RKVENC2", "ROCKCHIP_MPP_RKVDEC2"))
         verify.check_yr7635_packages(None, packages, record, config)
         for missing in config.splitlines():
             with self.assertRaises(ValueError):
@@ -153,7 +154,7 @@ class YR7635(unittest.TestCase):
         info = dict(requested_packages=sorted(requested), model_platform="rk3576")
         config = "\n".join(f"CONFIG_{key}=y" for key in (
             "ROCKCHIP_RKNPU", "ROCKCHIP_RKNPU_DRM_GEM", "ROCKCHIP_IOMMU", "DMA_SHARED_BUFFER",
-            "ROCKCHIP_MULTI_RGA", "ROCKCHIP_MPP_SERVICE"))
+            "ROCKCHIP_MULTI_RGA", "ROCKCHIP_MPP_SERVICE", "ROCKCHIP_MPP_RKVENC2", "ROCKCHIP_MPP_RKVDEC2"))
         rules = b'DRIVERS=="RKNPU", GROUP="rknpu", MODE="0660"\n' * 2
         with patch.object(verify, "inspect", side_effect=lambda _, cmd: b"rknpu:x:" if "group" in cmd else rules):
             verify.check_yr7635_packages(None, installed, info, config)

@@ -907,7 +907,9 @@ def check_yr7635_packages(root, installed, metadata, config):
     media = {"librockchip-mpp1", "rockchip-rga-runtime", "rockchip-rga-dev", "gstreamer1.0-rockchip1"}
     require(media.intersection(installed) == media.intersection(requested), "unexpected media packages")
     if "librockchip-mpp1" in installed:
-        require("CONFIG_ROCKCHIP_MPP_SERVICE=y" in config.splitlines(), "missing MPP driver")
+        for key in ("ROCKCHIP_MPP_SERVICE", "ROCKCHIP_MPP_RKVENC2", "ROCKCHIP_MPP_RKVDEC2",
+                    "ROCKCHIP_IOMMU"):
+            require(f"CONFIG_{key}=y" in config.splitlines(), "missing MPP support: " + key)
     if "rockchip-rga-runtime" in installed or "rk-camio-rga" in installed:
         for key in ("ROCKCHIP_MULTI_RGA", "ROCKCHIP_IOMMU", "DMA_SHARED_BUFFER"):
             require(f"CONFIG_{key}=y" in config.splitlines(), "missing RGA support: " + key)
@@ -980,7 +982,15 @@ def check_yr7635_devices(board, installed, gpu_driver):
         supply = prop("/__symbols__", "vdd_npu_s0")
         require(prop(npu, "rknpu-supply") == prop(supply, "phandle")
                 and prop(npu, "interrupt-names") == "npu0_irq npu1_irq", "invalid RKNPU device")
-    if "rk-camio-rga" in installed:
+    if "librockchip-mpp1" in installed:
+        service = prop(enabled("mpp_srv"), "phandle")
+        ccu = prop(enabled("rkvenc_ccu"), "phandle")
+        for name in ("rkvenc0", "rkvenc1", "rkvdec"):
+            node = with_mmu(name)
+            require(prop(node, "rockchip,srv") == service, "wrong MPP service: " + name)
+            if name != "rkvdec":
+                require(prop(node, "rockchip,ccu") == ccu, "wrong encoder CCU: " + name)
+    if "rockchip-rga-runtime" in installed or "rk-camio-rga" in installed:
         for name in ("rga2_core0", "rga2_core1"):
             with_mmu(name)
 
@@ -1029,9 +1039,9 @@ def main():
     p.add_argument("--network", action="store_true",
                    help="run the trusted WIC's ARM64 Netplan generator in a temporary root")
     p.add_argument("--vision", action="store_true",
-                   help="run OpenCV and GStreamer from a trusted CM5 vision WIC under QEMU")
+                   help="run OpenCV and GStreamer from a trusted vision WIC under QEMU")
     p.add_argument("--inference", action="store_true",
-                   help="also check the trusted CM5 vision stack, NPU services and any bundled models")
+                   help="also check the trusted vision stack, NPU services and any bundled models")
     p.add_argument("--product", help="assert the delivery label")
     p.add_argument("--board", help="assert the selected board")
     p.add_argument("--desktop", choices=["none", "cli", "xfce4", "gnome"])
@@ -1045,7 +1055,6 @@ def main():
     machine, exports, inventory, loader, info = delivery_layout(image, args.uboot_deb)
     metadata = info or {}
     yr = machine == YR7635
-    require(not yr or not (args.vision or args.inference), "CM5 accelerator checks requested for YR7635")
     require(not args.product or args.product == metadata.get("recipe"), "product metadata mismatch")
     board = metadata.get("board", machine)
     if board in PUBLIC.values():
@@ -1135,6 +1144,8 @@ def main():
             check_home(root, info["account"], info["models"], info.get("calibration"))
         if yr:
             check_yr7635_packages(root, installed, metadata, config_text)
+            if args.vision or args.inference:
+                require("gstreamer1.0-rockchip1" in installed, "missing Rockchip media bridge")
         else:
             check_models(root, installed, CM5["model_platform"])
         print("Filesystem UUIDs (BOOT, ROOTFS):", bootid, rootid)
@@ -1198,10 +1209,11 @@ def main():
             require(b"CONFIG_ROCKCHIP_MULTI_RGA=y" in config and
                     b"CONFIG_ROCKCHIP_MPP_SERVICE=y" in config, "missing media drivers")
             board = exports / Path(paths["fdt"]).name
-            labels = ["mpp_srv", "rga3_core0", "rga3_core1", "rga2", "rkvdec0", "rkvenc0"]
+            labels = [] if yr else ["mpp_srv", "rga3_core0", "rga3_core1", "rga2", "rkvdec0", "rkvenc0"]
             if args.inference:
                 require(b"CONFIG_ROCKCHIP_RKNPU=y" in config, "missing RKNPU driver")
-                labels.extend(["rknpu", "rknpu_mmu"])
+                if not yr:
+                    labels.extend(["rknpu", "rknpu_mmu"])
             for label in labels:
                 node = subprocess.check_output(["fdtget", board, "/__symbols__", label],
                                                text=True).strip()
