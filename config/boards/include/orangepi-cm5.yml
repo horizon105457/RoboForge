@@ -1,5 +1,7 @@
 # SPDX-License-Identifier: GPL-3.0-or-later
 soc_family: rk3588
+soc: rk3588s
+som: orangepi-cm5
 series: ["6.12"]
 hardware: {}
 features:

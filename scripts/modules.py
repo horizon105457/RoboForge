@@ -61,10 +61,18 @@ def select(data):
         item = {"github": spec["github"], "install": install}
         if spec.get("private"):
             item["private"] = True
-        for field, pattern in (("license", r"[A-Za-z0-9.+-]+(?: & [A-Za-z0-9.+-]+)*"), ("machine", r"[a-z0-9-]+")):
-            if field in spec:
-                require(spec[field], pattern, field)
-                item[field] = spec[field]
+        if "license" in spec:
+            require(spec["license"], r"[A-Za-z0-9.+-]+(?: & [A-Za-z0-9.+-]+)*", "license")
+            item["license"] = spec["license"]
+        if "machine" in spec:
+            machines = spec["machine"]
+            if isinstance(machines, str):
+                machines = [machines]
+            if not isinstance(machines, list) or not machines:
+                raise ValueError(f"{name}: expected a machine or non-empty list")
+            for machine in machines:
+                require(machine, r"[a-z0-9][a-z0-9-]*", "machine")
+            item["machine"] = list(dict.fromkeys(machines))
         if "deb" in spec:
             deb = spec["deb"]
             product.fields(deb, ("enabled", "version", "sha256", "depends"), name)
@@ -354,7 +362,8 @@ def main():
     args = parser.parse_args()
     if args.check and args.refresh is None:
         parser.error("--check requires --refresh")
-    selected = select(requirements(args.path))
+    # Run the same platform checks as show/plan before contacting an upstream.
+    selected, *_ = product.configure(args.path)
     module = args.refresh
     if module and module not in selected:
         raise ValueError(f"inactive or unknown module: {module}")

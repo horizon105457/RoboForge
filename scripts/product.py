@@ -277,7 +277,9 @@ def provider(pn, spec, entry):
     if "deb" in entry or spec["source"]["build"] != "recipe":
         yield f'LICENSE:pn-{pn} = "{spec.get("license", "CLOSED")}"'
         if "machine" in spec:
-            yield f'COMPATIBLE_MACHINE:pn-{pn} = "^{spec["machine"]}$"'
+            machines = spec["machine"]
+            match = machines[0] if len(machines) == 1 else "(" + "|".join(machines) + ")"
+            yield f'COMPATIBLE_MACHINE:pn-{pn} = "^{match}$"'
     if "deb" in entry:
         pin = entry["deb"]
         if spec["deb"].get("depends"):
@@ -313,7 +315,8 @@ def provider(pn, spec, entry):
         yield f'ISAR_CROSS_COMPILE:pn-{pn} = "0"'
 
 
-def resolve(path, pins=None, action="local"):
+def configure(path):
+    """Resolve the platform and packages without fetching managed inputs."""
     from scripts import modules
     data = modules.requirements(path)
     fields(data, ("board", "build", "kernel", "uboot", "hardware", "system", "features",
@@ -432,6 +435,10 @@ def resolve(path, pins=None, action="local"):
     lines.append(f'RF_FEATURES = "{" ".join(active)}"')
 
     selected = modules.select(data)
+    compatible = {board, platform.get("soc_family"), platform.get("soc"), platform.get("som")}
+    for pn, spec in selected.items():
+        if "machine" in spec and compatible.isdisjoint(spec["machine"]):
+            raise ValueError(f"{pn}: incompatible with {board}, requires {', '.join(spec['machine'])}")
     provider_index = len(lines)
     native = data.get("native", {})
     if not isinstance(native, dict):
@@ -489,6 +496,12 @@ def resolve(path, pins=None, action="local"):
     extras = packages(data["packages"])
     if extras:
         lines.append(f'IMAGE_PREINSTALL:append = " {extras}"')
+    return selected, platform["kas"], output, lines, provider_index
+
+
+def resolve(path, pins=None, action="local"):
+    from scripts import modules
+    selected, base, output, lines, provider_index = configure(path)
     if pins is None:
         pins = modules.inputs(selected, action)
     else:
@@ -506,7 +519,7 @@ def resolve(path, pins=None, action="local"):
     # kas sorts local_conf_header entries by key. Product overrides must
     # follow both "roboforge" (parallelism) and "target_archive" (APT).
     output["local_conf_header"] = {"zz_rf_product": "\n".join(lines) + "\n"}
-    return platform["kas"], output
+    return base, output
 
 
 def module_inputs(saved):

@@ -217,7 +217,7 @@ class Releases(unittest.TestCase):
 
     def test_fixed_source_preview_is_local(self):
         sha = "f" * 40
-        self.path.write_text("board: arm64\nmodules:\n  camio:\n    enabled: true\n    source:\n"
+        self.path.write_text("board: orangepi-cm5-base\nmodules:\n  camio:\n    enabled: true\n    source:\n"
                              f"      commit: {sha}\n")
         with patch("sys.argv", ["prepare", str(self.path), "--refresh", "camio", "--check"]), \
                 patch.object(r, "session", side_effect=AssertionError), patch("builtins.print") as output:

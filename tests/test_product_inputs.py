@@ -66,6 +66,28 @@ class ProductInputs(unittest.TestCase):
             with self.subTest(module=name), self.assertRaises(ValueError):
                 m.select(p.merge(data, {"modules": {name: bad}}))
 
+    def test_machine_selection_before_fetch(self):
+        from unittest.mock import patch
+        with tempfile.TemporaryDirectory() as tmp:
+            path = Path(tmp) / "target.yml"
+            module = {"enabled": True, "machine": "rk3588"}
+            data = {"board": "rk3576-soc", "build": {"target": "kernel"}, "modules": {"rkrobot-yolo": module}}
+            for bad in ("rk3588", [], ["rk.*"], ["rk3576", False]):
+                module["machine"] = bad
+                path.write_text(yaml.safe_dump(data))
+                with patch.object(m, "session", side_effect=AssertionError), patch(
+                        "sys.argv", ["modules", str(path)]), self.assertRaises(ValueError):
+                    m.main()
+            module["machine"] = ["rk3588", "rk3576"]
+            path.write_text(yaml.safe_dump(data))
+            from product_fixture import resolve
+            header = resolve(path)[1]["local_conf_header"]["zz_rf_product"]
+            self.assertIn('COMPATIBLE_MACHINE:pn-rkrobot-yolo = "^(rk3588|rk3576)$"', header)
+            data["features"] = {"gpu": {"enabled": True}}
+            path.write_text(yaml.safe_dump(data))
+            with self.assertRaisesRegex(ValueError, "unknown features"):
+                p.configure(path)
+
     def test_exact_inputs(self):
         selected, pins, _ = fixture_modules(PRODUCTS / "full.yml")
         for bad in ({"camio": {"deb": {}}}, {"camio": {"source": {"branch": "other"}}},
