@@ -87,3 +87,23 @@ CameraPackages 的 test_camera_payloads、test_camio_dependencies、test_generic
 
 本批确认 CSI 及元包可构建。共享版本尚不含 ISP39 包装，公开 full 继续在取源前拒绝
 YR7635。RK3576 完整安装仍受 F2 限制。传感器、IQ、3A 和实际取流未验收。
+
+## F4 候选联调
+
+仅在隔离注册表中更换三个固定源和支持的机器族，恢复 camio 的 rk-camio-full。
+使用同一份未经修改的 full.yml、同一份候选注册表和三个 `--board` 值，分别通过
+CM5 Base 494、MiniCore V2 533 和 YR7635 481 项计划。三者均含 CPU 隔离、GPU、
+硬件媒体、NPU、完整 CamIO、YOLO、LLM 和桌面，均不含权重。只有 MiniCore
+选择 OV13855 IQ，只有 CM5 使用 CSF 固件。
+
+| 独立仓库 | 本地候选 | 联调包版本 |
+| --- | --- | --- |
+| CamIO | `3548d40` | 0.6.8，ISP30 0.1+r13，ISP39 0.1+r2 |
+| rkrobot-yolo | `67a6666` | 0.2.6 |
+| rkrobot-llm | `aaeb66f` | 1.1.3 |
+
+YOLO 和 LLM 升版后两组 ARM64 单包均通过，按 F1 方法各复测 3 项，两个转换器
+9 项通过。构建计划不运行根文件系统的 APT 安装，无法验证 RGA 的版本依赖。
+三份候选只在本地，未推送。待 F2 完成和上游可获取性确认后再切换
+[模块注册表](../config/modules.yml)，同步更新当前预期拒绝的测试。
+不把本地镜像路径或本地提交写入共享构建输入。
