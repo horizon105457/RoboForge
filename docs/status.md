@@ -34,7 +34,12 @@ Board boot, timing, peripherals and acceleration remain untested.
 
 ## RC.2 development
 
-See the [governance plan and batch evidence](rc2-governance.md). The local ARM64 results above include changes beyond the RC.2 baseline. A clean release build and board acceptance remain open.
+The [F4 release review](full-convergence.md#f4-发布前复核) reproduced all six
+candidate plans from restored sources. Anonymous preparation succeeded for
+the current managed applications. The three replacement commits remain
+local, MiniCore requires repository access and YR7635 needs a published BSP
+pin. Keep the [RC.2 checks](rc2-governance.md) open for clean image builds
+and track board acceptance separately.
 
 ## RC.1 frozen source candidate
 
