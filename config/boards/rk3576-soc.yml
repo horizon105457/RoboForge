@@ -1,0 +1,8 @@
+# SPDX-License-Identifier: GPL-3.0-or-later
+# Kernel development only. No SOM, device tree, storage or boot policy.
+kas: kas/rk3576-soc.yml
+soc_family: rk3576
+series: ["6.12"]
+hardware: {}
+features: []
+targets: {kernel: linux-rockchip}

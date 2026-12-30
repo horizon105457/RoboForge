@@ -28,6 +28,8 @@
 !/kas/noble.yml
 !/kas/cm5.yml
 !/kas/rockchip.yml
+!/kas/rk3576-soc.yml
+!/config/boards/rk3576-soc.yml
 !/config/boards/include/
 /config/boards/include/*
 !/config/boards/include/orangepi-cm5.yml

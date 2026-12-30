@@ -1,0 +1,11 @@
+# SPDX-License-Identifier: GPL-3.0-or-later
+header:
+  version: 23
+  includes:
+    - repo: roboforge
+      file: kas/rockchip.yml
+machine: rk3576-soc
+target: linux-rockchip
+repos:
+  roboforge:
+    path: .

@@ -99,6 +99,15 @@ if [[ ${1:-all} == all ]]; then
 fi
 
 if [[ ${1:-all} != full ]]; then
+    for profile in standard rt; do
+        metadata=$(./build.sh fixture show "rk3576-$profile")
+        for item in 'PN="linux-rockchip"' 'RF_SOC_FAMILY="rk3576"' 'RF_SOC="rk3576"' \
+                    "KERNEL_NAME_PROVIDED=\"6.12.69-rf-rk3576-$profile\"" 'KERNEL_IMAGE_PKG=""'; do
+            expect "$metadata" "$item"
+        done
+        [[ $metadata != *orangepi* && $metadata != *rk3588* && $metadata != *roboforge-cm5* ]]
+        ./build.sh fixture plan "rk3576-$profile"
+    done
     metadata=$(./build.sh fixture show robot-runtime)
     for item in 'RF_FEATURES="realtime ros2"' 'RF_RMW="rmw_cyclonedds_cpp"' ros-jazzy-ros-base \
                 ros-jazzy-ros2-control ros-jazzy-ros2-controllers roboforge-cm5-realtime can-utils; do

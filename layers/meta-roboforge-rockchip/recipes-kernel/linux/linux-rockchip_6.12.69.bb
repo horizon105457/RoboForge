@@ -1,7 +1,7 @@
 # SPDX-License-Identifier: GPL-3.0-or-later
-DESCRIPTION = "Rockchip RK3588 family Linux kernel"
+DESCRIPTION = "Rockchip ARM64 Linux kernel"
 LICENSE = "GPL-2.0-only"
-COMPATIBLE_MACHINE = "^rk3588$"
+COMPATIBLE_MACHINE = "^(rk3588|rk3576)$"
 inherit linux-kernel
 PROVIDES += "virtual/kernel"
 
@@ -25,12 +25,12 @@ do_prepare_build:append() {
 }
 
 # Preserve the tested driver series during the move to the kernel repository.
-SRC_URI += "file://0001-rknpu-fix-6.12-dma-domain.patch \
+SRC_URI:append:rk3588 = " file://0001-rknpu-fix-6.12-dma-domain.patch \
             file://0003-inv-icm45600-backport.patch \
             file://0005-rknpu-clean-queued-jobs-by-core-mask.patch \
             file://0007-icm45686-single-fifo-scan.patch \
-            file://0008-rga3-account-imports-per-session.patch \
-            file://rk3588.cfg file://containers.cfg file://${RF_KERNEL_PROFILE}.cfg"
+            file://0008-rga3-account-imports-per-session.patch"
+SRC_URI += "file://rockchip-common.cfg file://${RF_SOC_FAMILY}.cfg file://containers.cfg file://${RF_KERNEL_PROFILE}.cfg"
 
 # Shadow the vendor DTS Makefile in the disposable kernel source tree.
 # Keep OF enabled and give dtbs_install an empty dtbs-list.

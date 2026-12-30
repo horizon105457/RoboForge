@@ -5,3 +5,6 @@ header:
     - repo: roboforge
       file: kas/rockchip.yml
 machine: orangepi-cm5-base
+repos:
+  roboforge:
+    path: .

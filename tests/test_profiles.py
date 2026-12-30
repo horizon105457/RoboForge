@@ -274,6 +274,18 @@ class Profiles(unittest.TestCase):
             with self.assertRaisesRegex(ValueError, ".local/bin"):
                 verify.check_home(None, "operator", True)
 
+    def test_soc_is_not_a_board(self):
+        for profile in ("standard", "rt"):
+            kas, result = resolve(ROOT / f"tests/fixtures/recipes/rk3576-{profile}.yml")
+            self.assertEqual(kas, "kas/rk3576-soc.yml")
+            self.assertEqual(result["target"], "linux-rockchip")
+            header = result["local_conf_header"]["zz_rf_product"]
+            self.assertIn(f'RF_KERNEL_PROFILE = "{profile}"', header)
+            self.assertNotIn("RF_ROOT_PARTUUID", header)
+        for target in ("image", "uboot", "dtb", "rootfs"):
+            with self.assertRaisesRegex(ValueError, "does not provide"):
+                self.config("minimal", board="rk3576-soc", build={"target": target})
+
     def test_carriers_share_only_the_module(self):
         for name in ("orangepi-cm5-base", MINI):
             data = yaml.safe_load((ROOT / f"config/boards/{name}.yml").read_text())
