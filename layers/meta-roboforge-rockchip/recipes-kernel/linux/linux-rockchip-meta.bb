@@ -17,7 +17,7 @@ DEPENDS += "${RF_DTB_PACKAGE} linux-image-${KERNEL_NAME}"
 DEBIAN_DEPENDS = "${RF_DTB_PACKAGE}, linux-image-${KERNEL_NAME}, initramfs-tools, u-boot-menu"
 # Do not carry the tested userspace ABI across an unreviewed kernel update.
 DEBIAN_PROVIDES = "roboforge-board-boot"
-DEBIAN_PROVIDES:append = "${@', rockchip-rga-abi (= 1.3.13)' if d.getVar('SRCREV') == '008bd5ef4fac29e3bfda2beff9ac4c4e3ef4125c' else ''}"
+DEBIAN_PROVIDES:append:rk3588 = "${@', rockchip-rga-abi (= 1.3.13)' if d.getVar('SRCREV') == '008bd5ef4fac29e3bfda2beff9ac4c4e3ef4125c' else ''}"
 DEBIAN_BREAKS = "rk-camio-rga (<< 0.6.6)"
 DEBIAN_CONFLICTS = "roboforge-extlinux, roboforge-board-boot"
 

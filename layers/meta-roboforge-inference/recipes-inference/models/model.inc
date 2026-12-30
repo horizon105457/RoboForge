@@ -24,7 +24,8 @@ python () {
     rev = meta.get("revision")
     if type(rev) is not int or rev < 1:
         bb.fatal("Set a positive integer revision in the model manifest")
-    if meta.get("platform") != "rk3588" or meta.get("runtime") != d.getVar("MODEL_RUNTIME"):
+    target = d.getVar("RF_MODEL_PLATFORM")
+    if not target or meta.get("platform") != target or meta.get("runtime") != d.getVar("MODEL_RUNTIME"):
         bb.fatal("Incompatible platform or runtime in %s" % manifest)
     digest = hashlib.sha256(raw).hexdigest()
     d.setVar("MODEL_MANIFEST_SHA256", digest)

@@ -105,7 +105,8 @@ if [[ ${1:-all} != full ]]; then
                     "KERNEL_NAME_PROVIDED=\"6.12.69-rf-rk3576-$profile\"" 'KERNEL_IMAGE_PKG=""'; do
             expect "$metadata" "$item"
         done
-        [[ $metadata != *orangepi* && $metadata != *rk3588* && $metadata != *roboforge-cm5* && $metadata != *isolcpus* ]]
+        [[ $metadata != *orangepi* && $metadata != *rk3588* && $metadata != *roboforge-cm5* && $metadata != *isolcpus* &&
+           $metadata != *RF_NPU_STACK=* && $metadata != *RF_GPU_STACK=* && $metadata != *RF_ISP=* ]]
         ./build.sh fixture plan "rk3576-$profile"
     done
     loader=$(./build.sh fixture show rk3576-standard u-boot-rockchip)
@@ -155,6 +156,10 @@ for product in "${products[@]}"; do
         [[ $metadata != *ros-jazzy* && $metadata != *docker.io* && $metadata != *rkrobot-yolo* && $metadata != *telemetry-agent* ]]
     else
         expect "$metadata" 'RF_HOME_MODELS="1"'
+        for item in 'RF_ISP="isp30"' 'RF_GPU_STACK="panthor"' 'RF_NPU_STACK="rknpu2"' \
+                    'RF_MODEL_PLATFORM="rk3588"' rockchip-rknn-runtime rockchip-rkllm rockchip-rga-dev; do
+            expect "$metadata" "$item"
+        done
         expect "$metadata" 'RF_FEATURE_DESKTOP_MODE="gnome"'
         for item in telemetry-agent libopencv-dev ros-jazzy-ros-base docker.io rk-camio-full rkrobot-yolo rkrobot-llm \
                     gdm3 gnome-shell rockchip-gpu-firmware rockchip-rknn-lite2 python3-dronecan \
