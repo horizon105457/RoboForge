@@ -1,0 +1,5 @@
+# SPDX-License-Identifier: GPL-3.0-or-later
+extends: [yr7635-npu.yml]
+features:
+  multimedia: {enabled: true, development: true}
+  gstreamer: {hardware: true}

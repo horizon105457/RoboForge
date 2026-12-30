@@ -848,9 +848,17 @@ def check_yr7635_packages(root, installed, metadata, config):
         require(b"rknpu:" in inspect(root, "cat /etc/group"), "missing rknpu group")
         rules = inspect(root, "cat /usr/lib/udev/rules.d/99-rkrobot-npu.rules")
         require(rules.count(b'DRIVERS=="RKNPU", GROUP="rknpu", MODE="0660"') == 2, "NPU permissions")
+    media = {"librockchip-mpp1", "rockchip-rga-runtime", "rockchip-rga-dev", "gstreamer1.0-rockchip1"}
+    require(media.intersection(installed) == media.intersection(requested), "unexpected media packages")
+    if "librockchip-mpp1" in installed:
+        require("CONFIG_ROCKCHIP_MPP_SERVICE=y" in config.splitlines(), "missing MPP driver")
+    if "rockchip-rga-runtime" in installed:
+        require("CONFIG_ROCKCHIP_MULTI_RGA=y" in config.splitlines(), "missing RGA driver")
+    if "gstreamer1.0-rockchip1" in installed:
+        require({"librockchip-mpp1", "rockchip-rga-runtime"} <= set(installed), "incomplete media bridge")
     reject = ("rkrobot-yolo", "rkrobot-llm", "roboforge-cm5-", "rk-camio", "rockchip-rk",
               "rockchip-rga", "rockchip-npu", "rockchip-gpu", "librockchip-mpp", "gstreamer1.0-rockchip")
-    require(not any(p.startswith(reject) for p in set(installed) - selected), "unexpected accelerator or CM5 package")
+    require(not any(p.startswith(reject) for p in set(installed) - selected - media), "unexpected accelerator or CM5 package")
 
 
 def check_yr7635_initrd(config, entries):

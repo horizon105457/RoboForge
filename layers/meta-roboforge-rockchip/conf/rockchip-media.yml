@@ -1,0 +1,6 @@
+# SPDX-License-Identifier: GPL-3.0-or-later
+multimedia:
+  enabled: false
+  codec: true
+  processing: true
+  development: false

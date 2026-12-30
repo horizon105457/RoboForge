@@ -75,3 +75,9 @@ CM5 Base、MiniCore V2 和 YR7635 同等纳入每批适用的检查。MiniCore V
 - V1/V2 通过。RK3576 standard 和 RT 单包 6.12.69+rfr10 均通过 ARM64、DTB 依赖和配置检查。RKNPU、DRM GEM、DMA-BUF 和 Rockchip IOMMU 内建，RKNPU3 关闭。三板 show/plan 通过，YR7635 使用[显式 NPU 变体](../tests/fixtures/recipes/yr7635-npu.yml)，保留原过渡产品默认值。
 - 本机无样本测试 182 项，161 项通过、21 项可选样本跳过。另行构建 RK3576 的 rockchip-npu-access、RKNN 2.5.0 运行库、开发头和 Lite2，以及 RKLLM 1.2.3 运行库与开发头。实际单包通过源码摘要、许可文件、组与 udev 规则检查。用 Noble ARM64 依赖和 QEMU 验证 Python 3.12 导入 RKNNLite 及两库入口符号。早期直接启动非 PIE Python 失败，改用其 ELF 解释器，隔离内核编译负载后两套包复测通过。未调用推理或设备。
 - 后续复测在根目录设置 RF_NPU_DEBS（Isar 的 ubuntu-noble-arm64 包目录）与 RF_ARM64_DEPS（可信 Noble 依赖目录），运行 `./build.sh test --require test_inference.VendorPackages`。用 RF_INFERENCE_DEBS 指向相同的 Isar 包目录可单跑 `test_inference.InferenceTests.test_npu_access_package`。上板前需另核电源、时钟、IOMMU、节点绑定和普通用户模型执行。
+
+## H4 结果
+
+- V1/V2 通过。复用 MPP 0986d01294d5、librga 1.10.6 及 GStreamer a0d45af50409。共享配置由 [媒体功能](../layers/meta-roboforge-rockchip/conf/rockchip-media.yml)与 [SoC 包选择](../layers/meta-roboforge-rockchip/conf/machine/include/rockchip-media.inc)提供。两块 CM5 full、YR7635 软件媒体及[显式硬件媒体变体](../tests/fixtures/recipes/yr7635-media.yml)的 show/plan 通过。主机测试 183 项，162 项通过，21 项缺可选样本。
+- 实际构建 gstreamer-rockchip 及 MPP、RGA 运行和开发依赖。核对 AArch64、SONAME、rk_mpi.h 和 im2d.h。用两平台包分别运行现有 vision_smoke，OpenCV 阈值运算、GStreamer 三帧软件管线和插件描述符均通过。QEMU 下 MPP 报无法识别 SoC 和分配器，未执行编解码或 RGA 硬件转换。
+- 固定 MPP 源码的 osal/mpp_soc.c 已列出 rk3576。两个内核包均内建 ROCKCHIP_MPP_SERVICE 和 ROCKCHIP_MULTI_RGA。rk3576.dtsi 的两颗 RGA2 由 drivers/video/rockchip/rga3 下的多核驱动匹配。用 AArch64 编译器对比固定内核头与公开 rga.h 1.8.0，40 个 ioctl、结构大小、字段偏移和核心常量一致。RGA2 调度位为 4 和 8，CamIO 仍指定 RGA3 的 1。内核中版本为 1.3.13，不据此为 RK3576 元包声明 rockchip-rga-abi。下一次内核构建合并验证 DMA-BUF 导入生命周期补丁 0008。

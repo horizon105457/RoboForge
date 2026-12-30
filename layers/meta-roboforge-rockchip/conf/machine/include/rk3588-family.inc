@@ -2,10 +2,7 @@
 require conf/machine/include/rockchip-common.inc
 MACHINEOVERRIDES =. "rk3588:"
 RF_SOC_FAMILY = "rk3588"
-RF_MEDIA_CODEC = "librockchip-mpp1"
-RF_MEDIA_PROCESSING = "rockchip-rga-runtime"
-RF_MEDIA_GST = "gstreamer1.0-rockchip1"
-RF_MEDIA_PROCESSING_DEV = "rockchip-rga-dev"
+require conf/machine/include/rockchip-media.inc
 RF_GPU_STACK = "panthor"
 RF_NPU_STACK = "rknpu2"
 RF_MODEL_PLATFORM = "rk3588"

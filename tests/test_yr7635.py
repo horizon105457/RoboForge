@@ -117,6 +117,17 @@ class YR7635(unittest.TestCase):
                 with self.assertRaises(ValueError):
                     verify.check_yr7635_packages(None, installed, record, config)
 
+    def test_media_requires_both_drivers(self):
+        packages = {"librockchip-mpp1", "rockchip-rga-runtime", "gstreamer1.0-rockchip1"}
+        record = dict(requested_packages=sorted(packages))
+        config = "CONFIG_ROCKCHIP_MULTI_RGA=y\nCONFIG_ROCKCHIP_MPP_SERVICE=y"
+        verify.check_yr7635_packages(None, packages, record, config)
+        for wrong in config.splitlines():
+            with self.assertRaises(ValueError):
+                verify.check_yr7635_packages(None, packages, record, wrong)
+        with self.assertRaises(ValueError):
+            verify.check_yr7635_packages(None, packages, {}, config)
+
     def test_board_record_and_menu(self):
         for profile in ("standard", "rt"):
             rel = "6.12.69-rf-rk3576-" + profile

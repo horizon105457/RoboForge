@@ -3,6 +3,7 @@ require conf/machine/include/rockchip-common.inc
 MACHINEOVERRIDES =. "rk3576:"
 RF_SOC_FAMILY = "rk3576"
 RF_SOC = "rk3576"
+require conf/machine/include/rockchip-media.inc
 RF_NPU_STACK = "rknpu2"
 RF_MODEL_PLATFORM = "rk3576"
 MACHINEOVERRIDES =. "${RF_NPU_STACK}:"

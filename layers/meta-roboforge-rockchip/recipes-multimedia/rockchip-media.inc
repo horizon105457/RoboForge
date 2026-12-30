@@ -1,5 +1,5 @@
 # SPDX-License-Identifier: GPL-3.0-or-later
-COMPATIBLE_MACHINE = "^rk3588$"
+COMPATIBLE_MACHINE = "^(rk3588|rk3576)$"
 MAINTAINER = "RoboForge Build <build@roboforge.invalid>"
 PR = "r1"
 CHANGELOG_V = "${PV}+rf${PR}"
