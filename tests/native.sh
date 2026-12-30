@@ -100,6 +100,13 @@ if [[ ${1:-all} == all ]]; then
         expect "$metadata" 'roboforge-rk3576-realtime'
         [[ $metadata != *roboforge-cm5-realtime* ]]
         ./build.sh fixture plan yr7635-isolated
+        metadata=$(./build.sh fixture show yr7635-npu)
+        for item in 'RF_NPU_STACK="rknpu2"' 'RF_MODEL_PLATFORM="rk3576"' rockchip-npu-access \
+                    rockchip-rknn-runtime rockchip-rknn-lite2 rockchip-rknn-dev rockchip-rkllm rockchip-rkllm-dev; do
+            expect "$metadata" "$item"
+        done
+        [[ $metadata != *rkrobot-yolo* && $metadata != *rkrobot-llm* ]]
+        ./build.sh fixture plan yr7635-npu
     fi
 
     # The framework resolves the product once; verify the actual BitBake values.
@@ -140,7 +147,7 @@ if [[ ${1:-all} != full ]]; then
             expect "$metadata" "$item"
         done
         [[ $metadata != *orangepi* && $metadata != *rk3588* && $metadata != *roboforge-cm5* && $metadata != *isolcpus* &&
-           $metadata != *RF_NPU_STACK=* && $metadata != *RF_GPU_STACK=* && $metadata != *RF_ISP=* ]]
+           $metadata == *'RF_NPU_STACK="rknpu2"'* && $metadata != *RF_GPU_STACK=* && $metadata != *RF_ISP=* ]]
         ./build.sh fixture plan "rk3576-$profile"
     done
     loader=$(./build.sh fixture show rk3576-standard u-boot-rockchip)

@@ -10,6 +10,7 @@ SRC_URI:prepend = "${RF_LINUX_URI} "
 S = "${WORKDIR}/git"
 MAINTAINER = "RoboForge Build <build@roboforge.invalid>"
 PR = "r9"
+PR:rk3576 = "r10"
 CHANGELOG_V = "${PV}+rf${PR}"
 KERNEL_NAME_PROVIDED = "${KERNEL_NAME}"
 LINUX_VERSION_EXTENSION = "-${RF_KERNEL_FLAVOUR}-${RF_KERNEL_PROFILE}"
@@ -24,10 +25,9 @@ do_prepare_build:append() {
     sed -i '/^    krel=.*kernelrelease)/a\    test "$krel" = "${KERNEL_NAME_PROVIDED}" || exit 1' "$installer"
 }
 
-# Preserve the tested driver series during the move to the kernel repository.
-SRC_URI:append:rk3588 = " file://0001-rknpu-fix-6.12-dma-domain.patch \
-            file://0003-inv-icm45600-backport.patch \
-            file://0005-rknpu-clean-queued-jobs-by-core-mask.patch \
+SRC_URI:append:rknpu2 = " file://0001-rknpu-fix-6.12-dma-domain.patch \
+            file://0005-rknpu-clean-queued-jobs-by-core-mask.patch"
+SRC_URI:append:rk3588 = " file://0003-inv-icm45600-backport.patch \
             file://0007-icm45686-single-fifo-scan.patch \
             file://0008-rga3-account-imports-per-session.patch"
 SRC_URI += "file://rockchip-common.cfg file://${RF_SOC_FAMILY}.cfg file://containers.cfg file://${RF_KERNEL_PROFILE}.cfg"

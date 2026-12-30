@@ -826,10 +826,31 @@ def check_board_metadata(info, machine, mux, profile):
     expected = dict(YR_CORE if machine == YR7635 else CM5, bsp_variant=mux, kernel_profile=profile)
     if machine == YR7635:
         expected["boot_policy"] = "emmc"
+        if info.get("model_platform") is not None:
+            expected["model_platform"] = "rk3576"
     # Older CM5 deliveries predate these fields. Reject partial new records.
     if (machine == YR7635 and info) or expected.keys() & info.keys():
         for key, value in expected.items():
             require(key in info and info[key] == value, "delivery mismatch: " + key)
+
+
+def check_yr7635_packages(root, installed, metadata, config):
+    requested = set(metadata.get("requested_packages", []))
+    npu = {"rockchip-npu-access", "rockchip-rknn-runtime", "rockchip-rknn-dev", "rockchip-rknn-lite2",
+           "rockchip-rkllm", "rockchip-rkllm-dev"}
+    selected = npu.intersection(installed)
+    require(selected == npu.intersection(requested), "unexpected NPU packages")
+    if selected:
+        require("rockchip-npu-access" in selected and metadata.get("model_platform") == "rk3576",
+                "wrong NPU access or model platform")
+        for key in ("ROCKCHIP_RKNPU", "ROCKCHIP_RKNPU_DRM_GEM", "ROCKCHIP_IOMMU", "DMA_SHARED_BUFFER"):
+            require(f"CONFIG_{key}=y" in config.splitlines(), key)
+        require(b"rknpu:" in inspect(root, "cat /etc/group"), "missing rknpu group")
+        rules = inspect(root, "cat /usr/lib/udev/rules.d/99-rkrobot-npu.rules")
+        require(rules.count(b'DRIVERS=="RKNPU", GROUP="rknpu", MODE="0660"') == 2, "NPU permissions")
+    reject = ("rkrobot-yolo", "rkrobot-llm", "roboforge-cm5-", "rk-camio", "rockchip-rk",
+              "rockchip-rga", "rockchip-npu", "rockchip-gpu", "librockchip-mpp", "gstreamer1.0-rockchip")
+    require(not any(p.startswith(reject) for p in set(installed) - selected), "unexpected accelerator or CM5 package")
 
 
 def check_yr7635_initrd(config, entries):
@@ -997,10 +1018,7 @@ def main():
         if info and info["account"]:
             check_home(root, info["account"], info["models"], info.get("calibration"))
         if yr:
-            require(not any(p.startswith(("rkrobot-yolo", "rkrobot-llm", "roboforge-cm5-",
-                                          "rk-camio", "rockchip-rk", "rockchip-rga", "rockchip-npu",
-                                          "rockchip-gpu", "librockchip-mpp", "gstreamer1.0-rockchip"))
-                            for p in installed), "unexpected accelerator or CM5 package")
+            check_yr7635_packages(root, installed, metadata, config_text)
         else:
             check_models(root, installed, CM5["model_platform"])
         print("Filesystem UUIDs (BOOT, ROOTFS):", bootid, rootid)

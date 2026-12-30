@@ -1,5 +1,5 @@
 # SPDX-License-Identifier: GPL-3.0-or-later
-DESCRIPTION = "RK3588 RKNN inference runtime"
+DESCRIPTION = "RKNPU2 RKNN inference runtime"
 require rknn.inc
 require runtime.inc
 NPU_ASSET = "rknpu2/runtime/Linux/librknn_api/aarch64/librknnrt.so"

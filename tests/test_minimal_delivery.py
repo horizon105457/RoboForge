@@ -54,7 +54,10 @@ class RK3576Kernel(unittest.TestCase):
             for symbol in ("ARM64", "ARCH_ROCKCHIP", "ROCKCHIP_PM_DOMAINS", "PINCTRL_ROCKCHIP",
                            "ARM_ROCKCHIP_CPUFREQ", "PHY_ROCKCHIP_NANENG_COMBO_PHY"):
                 self.assertIn(f"CONFIG_{symbol}=y", symbols, symbol)
-            self.assertNotRegex(config, r"(?m)^CONFIG_ROCKCHIP_RKNPU3?=[ym]$")
+            for symbol in ("DRM", "ROCKCHIP_IOMMU", "DMA_SHARED_BUFFER", "ROCKCHIP_RKNPU",
+                           "ROCKCHIP_RKNPU_DRM_GEM"):
+                self.assertIn(f"CONFIG_{symbol}=y", symbols, symbol)
+            self.assertNotRegex(config, r"(?m)^CONFIG_ROCKCHIP_RKNPU3=[ym]$")
             self.assertTrue((root / "lib/modules" / release / "modules.dep").stat().st_size)
 
 

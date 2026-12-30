@@ -1,7 +1,7 @@
 # SPDX-License-Identifier: GPL-3.0-or-later
 # Local use only. Preserve each upstream notice and the exact vendor payload.
 LICENSE = "CLOSED"
-COMPATIBLE_MACHINE = "^rk3588$"
+COMPATIBLE_MACHINE = "^rknpu2$"
 inherit dpkg-raw
 DPKG_ARCH = "${DISTRO_ARCH}"
 PR = "r2"

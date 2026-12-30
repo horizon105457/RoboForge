@@ -58,6 +58,39 @@ class InferenceRecipes(unittest.TestCase):
 
 @unittest.skipUnless(os.environ.get("RF_NPU_DEBS"), "requires trusted NPU debs")
 class VendorPackages(unittest.TestCase):
+    @unittest.skipUnless(os.environ.get("RF_ARM64_DEPS"), "requires trusted Noble ARM64 dependencies")
+    def test_arm64_runtime_imports(self):
+        deploy = Path(os.environ["RF_NPU_DEBS"])
+        cache = Path(os.environ["RF_ARM64_DEPS"])
+        with tempfile.TemporaryDirectory() as tmp:
+            root = Path(tmp)
+            def extract(directory, name):
+                deb, = [d for d in directory.glob(name + "_*.deb") if d.name.endswith(("_arm64.deb", "_all.deb"))]
+                subprocess.run(["dpkg-deb", "-x", deb, root], check=True)
+
+            for name in """libc6 libgcc-s1 libstdc++6 libgomp1 libffi8 libexpat1 libzstd1 libbz2-1.0
+                    liblzma5 libcrypt1 libssl3t64 zlib1g libblas3 liblapack3 libgfortran5 libuuid1
+                    libpython3.12-minimal libpython3.12-stdlib python3.12-minimal python3-numpy python3-psutil
+                    python3-ruamel.yaml python3-ruamel.yaml.clib""".split():
+                extract(cache, name)
+            for name in ("rockchip-rknn-runtime", "rockchip-rknn-lite2", "rockchip-rkllm"):
+                extract(deploy / name, name)
+            libs = root / "usr/lib/aarch64-linux-gnu"
+            env = dict(PATH=os.environ["PATH"], HOME=tmp, LC_ALL="C", PYTHONHOME=str(root / "usr"),
+                       PYTHONPATH=str(root / "usr/lib/python3/dist-packages"))
+            prefix = root / "interpreter"
+            (prefix / "lib").mkdir(parents=True)
+            (prefix / "lib/ld-linux-aarch64.so.1").symlink_to(libs / "ld-linux-aarch64.so.1")
+            subprocess.run(["qemu-aarch64-static", "-L", prefix, "-E",
+                            f"LD_LIBRARY_PATH={libs}:{libs}/blas:{libs}/lapack",
+                            root / "usr/bin/python3.12", "-B", "-S", "-c", """
+import ctypes
+from rknnlite.api import RKNNLite
+assert RKNNLite.NPU_CORE_0 == 1 and RKNNLite.NPU_CORE_1 == 2
+assert ctypes.CDLL('librknnrt.so').rknn_init
+assert ctypes.CDLL('librkllmrt.so').rkllm_init
+"""], cwd=root, env=env, check=True, timeout=240)
+
     def test_upstream_payload_and_notice(self):
         deploy = Path(os.environ["RF_NPU_DEBS"])
         for package, payload, origin in (

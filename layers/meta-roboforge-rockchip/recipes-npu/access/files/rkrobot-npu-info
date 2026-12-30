@@ -1,6 +1,6 @@
 #!/usr/bin/python3
 # SPDX-License-Identifier: GPL-3.0-or-later
-"""Report RK3588 NPU device nodes, installed runtime versions and per-core load.
+"""Report RKNPU2 device nodes, installed runtime versions and per-core load.
 
 This is a read-only discovery tool. It does not assign cores, change groups or
 load a model; fixed-core policy remains an application/launcher contract.

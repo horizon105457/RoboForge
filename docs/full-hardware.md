@@ -68,3 +68,10 @@ CM5 Base、MiniCore V2 和 YR7635 同等纳入每批适用的检查。MiniCore V
 - V1/V2 完成。CM5 两板 full、YR7635 开发配方 shared 和 isolated 变体均通过 show/plan。隔离模式保留 ttyFIQ0 与 RK3576 earlycon。仅 SoC 内核目标不开放镜像级策略。原 full-yr7635 默认仍为 shared，可通过派生配置显式选择 `features: {realtime: {mode: isolated}}`，参考 [测试配方](../tests/fixtures/recipes/yr7635-isolated.yml)。
 - 在独立快照分别以 MiniCore V2 和 YR7635 构建 roboforge-cm5-realtime 和 roboforge-rk3576-realtime。解包核对 systemd 依赖、管理器、三个普通 slice、实时 slice 和工作队列 3f。既有 RK3576 RT 内核包确认 CPU_ISOLATION、NO_HZ_FULL、RCU_NOCB_CPU、CPUSETS 均内建。
 - 固定内核 008bd5ef 的 rk3576.dtsi 描述四个 A53 和四个 A72，后四核共享 cluster1 OPP。暂选 0–5 处理普通任务、6–7 留给实时负载。仅 CM5 保留 policy6 和 idle 调整。RK3576 调频、逻辑 CPU 编号、实际 IRQ 与延迟仍需实板确认。
+
+## H3 结果
+
+- RK3576 和 RK3588S 复用 [RKNPU2 功能配置](../layers/meta-roboforge-rockchip/conf/rknpu2-features.yml)、运行库、权限规则和内核补丁 0001、0005。版本由运行库配方固定。模型平台分别为 rk3576 和 rk3588。固定内核中 RK3576 的核心掩码是 0x3，不能继承 RK3588 的 0x7 上限。YOLO、LLM、模型和硬件节点仍未开放给 RK3576。
+- V1/V2 通过。RK3576 standard 和 RT 单包 6.12.69+rfr10 均通过 ARM64、DTB 依赖和配置检查。RKNPU、DRM GEM、DMA-BUF 和 Rockchip IOMMU 内建，RKNPU3 关闭。三板 show/plan 通过，YR7635 使用[显式 NPU 变体](../tests/fixtures/recipes/yr7635-npu.yml)，保留原过渡产品默认值。
+- 本机无样本测试 182 项，161 项通过、21 项可选样本跳过。另行构建 RK3576 的 rockchip-npu-access、RKNN 2.5.0 运行库、开发头和 Lite2，以及 RKLLM 1.2.3 运行库与开发头。实际单包通过源码摘要、许可文件、组与 udev 规则检查。用 Noble ARM64 依赖和 QEMU 验证 Python 3.12 导入 RKNNLite 及两库入口符号。早期直接启动非 PIE Python 失败，改用其 ELF 解释器，隔离内核编译负载后两套包复测通过。未调用推理或设备。
+- 后续复测在根目录设置 RF_NPU_DEBS（Isar 的 ubuntu-noble-arm64 包目录）与 RF_ARM64_DEPS（可信 Noble 依赖目录），运行 `./build.sh test --require test_inference.VendorPackages`。用 RF_INFERENCE_DEBS 指向相同的 Isar 包目录可单跑 `test_inference.InferenceTests.test_npu_access_package`。上板前需另核电源、时钟、IOMMU、节点绑定和普通用户模型执行。

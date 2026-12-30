@@ -7,6 +7,7 @@ hardware: {}
 features:
   - layers/meta-roboforge-rockchip/conf/cm5-features.yml
   - layers/meta-roboforge-rockchip/conf/rk3588-features.yml
+  - layers/meta-roboforge-rockchip/conf/rknpu2-features.yml
   - layers/meta-roboforge-products/conf/noble-features.yml
 targets:
   kernel: linux-rockchip

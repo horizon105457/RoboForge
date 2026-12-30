@@ -1,0 +1,4 @@
+# SPDX-License-Identifier: GPL-3.0-or-later
+extends: [yr7635-isolated.yml]
+features:
+  npu: {enabled: true, rknn: true, rkllm: true, development: true, python: true}

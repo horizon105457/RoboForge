@@ -104,6 +104,19 @@ class YR7635(unittest.TestCase):
                 with self.assertRaises(ValueError):
                     verify.check_loader(io.BytesIO(wrong), folder, loaders)
 
+    def test_npu_requires_explicit_selection(self):
+        packages = {"rockchip-npu-access", "rockchip-rknn-runtime"}
+        info = dict(requested_packages=sorted(packages), model_platform="rk3576")
+        config = "\n".join(f"CONFIG_{key}=y" for key in
+                           ("ROCKCHIP_RKNPU", "ROCKCHIP_RKNPU_DRM_GEM", "ROCKCHIP_IOMMU", "DMA_SHARED_BUFFER"))
+        rules = b'DRIVERS=="RKNPU", GROUP="rknpu", MODE="0660"\n' * 2
+        with patch.object(verify, "inspect", side_effect=lambda _, cmd: b"rknpu:x:" if "group" in cmd else rules):
+            verify.check_yr7635_packages(None, packages, info, config)
+            for record, installed in (({}, packages), (dict(info, model_platform="rk3588"), packages),
+                                      (info, packages | {"rkrobot-yolo"}), (info, packages | {"rockchip-rkaiq"})):
+                with self.assertRaises(ValueError):
+                    verify.check_yr7635_packages(None, installed, record, config)
+
     def test_board_record_and_menu(self):
         for profile in ("standard", "rt"):
             rel = "6.12.69-rf-rk3576-" + profile

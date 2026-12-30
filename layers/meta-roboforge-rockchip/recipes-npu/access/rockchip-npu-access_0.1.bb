@@ -1,7 +1,7 @@
 # SPDX-License-Identifier: GPL-3.0-or-later
 DESCRIPTION = "Rockchip NPU device permissions and diagnostics"
 LICENSE = "GPL-3.0-or-later"
-COMPATIBLE_MACHINE = "^rk3588$"
+COMPATIBLE_MACHINE = "^rknpu2$"
 inherit dpkg-raw
 
 MAINTAINER = "RoboForge Build <build@roboforge.invalid>"

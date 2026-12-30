@@ -1,5 +1,5 @@
 # SPDX-License-Identifier: GPL-3.0-or-later
-DESCRIPTION = "RK3588 RKLLM text inference runtime"
+DESCRIPTION = "RKNPU2 RKLLM text inference runtime"
 require rkllm.inc
 require runtime.inc
 DEBIAN_DEPENDS:append = ", libgomp1"
