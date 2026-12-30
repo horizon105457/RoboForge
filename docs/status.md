@@ -2,19 +2,19 @@
 
 ## ARM64 platform work
 
-[H1](full-hardware.md) adds temporary board selection and stable delivery labels.
-Native show and plan passed for minimal on all three boards and for both CM5
-Full configurations. RK3576 still uses full-yr7635 during qualification.
+[Full hardware qualification](full-hardware.md) covers both CM5 carriers
+and YR7635. All three minimal plans and both CM5 full plans pass. YR7635
+still uses full-yr7635. Its default remains shared CPU and software media.
+The published application revisions block full on RK3576 before fetching.
 
-[RK3576](platform-architecture.md) has standard and RT kernel package checks.
-The local [YR7635 MAIN V20](platform-architecture.md#y4) standard Wic passed
-offline disk checks and an isolated kernel update rehearsal. The generic
-RK3576 machine remains package-only.
+RK3576 has package evidence for CPU isolation, RKNPU2, MPP, RGA, Panfrost,
+generic CamIO and ISP39. CamIO CSI, YOLO and LLM changes remain local
+candidates. The YR7635 accelerator nodes remain disabled. The latest
+offline suite passed 186 of 187 tests. The ROS camera graph lacked samples.
 
-On 2026-12-30 both [RT development images](platform-architecture.md#full)
-built and exported successfully from local snapshots with trusted caches.
-CM5 Base `full` and YR7635 `full-yr7635` passed offline checks including
-ARM64 ROS 2 and OpenCV tests. MiniCore V2 passed show and plan only.
+The [earlier development images](platform-architecture.md#full) for CM5 Base
+and YR7635 passed offline rechecks. The earlier YR7635 standard image also
+passed an isolated kernel update rehearsal. No H-series image was built.
 Board boot, timing, peripherals and acceleration remain untested.
 
 ## RC.2 development

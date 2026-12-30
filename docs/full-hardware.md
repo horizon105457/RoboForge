@@ -107,3 +107,35 @@ CM5 Base、MiniCore V2 和 YR7635 同等纳入每批适用的检查。MiniCore V
 - CamIO 独立候选 2f7b954 复用现有 CSI 源和 ISP39 适配器，新增独立 Debian 包装。在隔离快照将候选的 rockchip/isp39 包装目录与固定源 51c925e 组合，实际构建 rk-camio-csi-isp39 0.1+r1。包依赖 6.33.0 系列的 ISP39 运行库，与 ISP30 冲突。独立插件和 platform.so 的入口在 QEMU 中加载成功，适配器能在私有目录加载清理过的 SDK 并解析符号。另用原 RK3588 专包回归 ISP30 的 ARM64 编译与安装。未执行 3A 或取流。
 - 内核 008bd5ef 的 isp_params_v39.c 和 isp_stats_v39.c 均按 unite_div 计算区长。用 AArch64 分别编译内核 UAPI 与专包头文件，单实例参数区均为 13,827 字节，统计区均为 13,562 字节，按 16 字节对齐后为 13,568 字节。用实际适配器构造器再次核对。两种 ABI 的选择与错配拒绝、模拟 G_FMT 失败及不匹配长度均通过。仅支持单实例。保留多实例拒绝、手动曝光限制和模组 IQ 核查。
 - 复测可设 RF_ISP39_DEBS 为可信的 ubuntu-noble-arm64 单包目录，执行 `./build.sh test --require test_camera_packages.ISP39Packages`。对外版本仍需发布 CamIO 候选并核实可获取性。随后在 meta-roboforge-camera 沿用 camio.inc，限定 rk3576 和 RF_ISP=isp39，设置 S 为 `${WORKDIR}/source/rockchip/isp39`，依赖 rk-camio 和上述两个 ISP39 包，在 do_prepare_build 中于 S 运行 `sh prepare.sh`。禁止将临时副本或其路径作为发布输入。
+
+## H9 资源复核与 H10 合并条件
+
+2026-12-30 的检查止于已有单包、模拟和原生计划。未新建整盘，未连接设备。为避免将安装能力误作板级功能，按下表决定何时合并。
+
+| 验收对象 | 已验证 | 尚未通过 |
+| --- | --- | --- |
+| 三板 minimal、两块 CM5 full | 各自 show/plan。两块 CM5 均为 Panthor、ISP30、三核 NPU，单独选择板级 DTB 和 IQ | 变更后的整盘及硬件 |
+| YR7635 开发配置 | full-yr7635 仍为 GNOME、共享 CPU、软件媒体。分步测试配置可选隔离、NPU、MPP/RGA、Panfrost 和通用 CamIO。两个内核 profile 的原生计划通过 | 正式 full 和全部硬件 |
+| 独立组件 | CamIO 核心选择、ISP39 包装、YOLO 和 LLM 均有本地候选。公开固定源未变 | 上游版本可获取性和最终集成单包。实际模型、相机和压力测试 |
+| YR7635 BSP | 在与 Y2 摘要相同的 standard、RT DTB 包上复核双 NPU 中断、GPU 时钟、OPP、六组 IOMMU、MPP 服务和禁用状态。两个 DTB 摘要相同 | 供电绑定、核心板和载板节点启用、DDR 与 eMMC 实测、显示及外设 |
+
+当前 `./build.sh show full --board RK3576-yr7635` 在取源前因 rkrobot-yolo 不兼容而失败。即使只解除这一项，仍有其他模块与硬件条件。保留 full-yr7635 和 full-common。不得通过更名、修改机型白名单或减少包来绕过验收。
+
+1. 分别审查候选组件的公开可获取性与使用条件。确认后更新固定版本，验证两种 SoC 的应用单包，并按 H8 接入 CSI。继续保留无权重、无自动启动。
+2. 在独立 BSP 逐组核对电源、时钟和板级资源。分别验证 RK3576 RGA2 与 RK3588S RGA3 的像素结果、DMA-BUF 导入释放和内存限制。确认后再决定是否提供同一 RGA ABI。MiniCore V2 继续独立验收。
+3. 满足功能契约后合并 full 配方。三板仅覆盖 board，分别执行 show、plan、经单独授权的整盘和板级验收。以最终配置和交付元数据核验，不按配方名推断能力。
+
+本轮普通主机测试 187 项，164 项通过，23 项缺样本。指定可信包后 186 项通过，只有 test_camera_dependency_graphs 缺少独立 ROS 相机包。两份变更前的开发镜像通过更新后的离线检查，Base 1,616 包、YR7635 1,589 包。它们不含本次新增实现。
+
+### 本地 Git 回撤点
+
+| 仓库 | 基线 | 按批提交 |
+| --- | --- | --- |
+| RoboForge | 3e0e7ae | 方案 a2ad218，H1 94785af，H2 080d4d0，H3 2e3c1b9，H4 abdb095，H5 9c12db2，H6 eef9d5b，H7 45943f4，H8 051065b |
+| bsp-yr7635 | b109ee8 | H9 资源检查 b4e3adc |
+| MiniCore V2 | b172274 | 原 BSP 未改动 |
+| CamIO 独立副本 | 51c925e | H6 ff05da8，H8 2f7b954 |
+| rkrobot-yolo 独立副本 | 6c8e1cf | H7 f0a0b1b |
+| rkrobot-llm 独立副本 | 0f25a0e | H7 e721d10 |
+
+先核对各仓库的工作树和索引。需要保留当前分支时，在对应仓库从目标提交另开分支。需要撤销已合并批次时，按依赖逆序使用 git revert。独立仓库须分别操作。版本回撤不改变旧镜像和板上状态。

@@ -2,6 +2,10 @@
 
 Follow [H1–H10](full-hardware.md) for product selection and hardware qualification across CM5 Base, MiniCore V2 and YR7635.
 
+Before merging Full, validate published component revisions and package
+the selected CSI backend. Qualify the two RGA generations and enable YR7635
+resources one group at a time. Retain separate acceptance for MiniCore V2.
+
 Track [RK3576 package and board qualification](platform-architecture.md) separately.
 Review firmware terms before bootloader builds. Add board targets only after
 the module, boot media, power and carrier wiring are identified.
