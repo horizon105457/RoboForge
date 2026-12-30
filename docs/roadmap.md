@@ -3,7 +3,7 @@
 Follow [F1–F10](full-convergence.md) for the remaining Full integration work.
 See [H1–H10](full-hardware.md) for product selection and hardware qualification across CM5 Base, MiniCore V2 and YR7635.
 
-Before merging Full, validate published component revisions and package
+When updating Full, validate published component revisions and package
 the selected CSI backend. Check the RGA interface and package dependencies
 offline. Keep the YR7635 DTB checks for the RK806 supplies, GPU, NPU,
 RGA2, codecs and IOMMUs. Check the assembled HDMI path on MAIN V20.

@@ -1,13 +1,14 @@
-# CM5 cloud build inputs
+# ARM64 cloud build inputs
 
-These are the intended sources. Anonymous access to the pinned revisions still needs verification. The main repository
+The main repository
 contains the build system. No module worktree, prior image, model, site file
 or Git submodule is needed. See `delivery.json` for GitHub debs and the recipes for other pins.
 
 | Repository | Ref | Consumer |
 | --- | --- | --- |
 | [RoboForge](https://github.com/horizon105457/RoboForge) | main | Product and Isar layers |
-| [bsp-orangepi-cm5](https://github.com/horizon105457/bsp-orangepi-cm5) | codex/cm5-v2 | Optional MiniCore BSP layer, [kas pin](../kas/minicore.yml) |
+| [bsp-minicore-v2](https://github.com/horizon105457/bsp-minicore-v2) | main | Optional MiniCore BSP layer, [kas pin](../kas/minicore.yml) |
+| [bsp-yr7635](https://github.com/horizon105457/bsp-yr7635) | main | YR7635 MAIN V20 layer, [kas pin](../kas/yr7635.yml) |
 | [nm-network-access](https://github.com/horizon105457/nm-network-access/releases) | SHA-256 pinned deb | [Both shared products](../layers/meta-roboforge-modules/classes-recipe/roboforge-binary.bbclass) |
 | [proxy-manager](https://github.com/horizon105457/proxy-manager/releases) | SHA-256 pinned deb | [Both shared products](../layers/meta-roboforge-modules/classes-recipe/roboforge-binary.bbclass) |
 | [telemetry-agent](https://github.com/horizon105457/telemetry-agent/releases) | SHA-256 pinned deb | [Full](../layers/meta-roboforge-modules/classes-recipe/roboforge-binary.bbclass). The [source fixture](../tests/fixtures/recipes/telemetry.yml) tests the adapter separately. |
@@ -66,7 +67,7 @@ to the selected repositories. The launcher uses
 that login in a short-lived fetch container. Git and curl read temporary
 files in memory. Keep credentials out of recipes, URLs, logs and the
 build environment. An ordinary managed cache hit needs no GitHub login.
-The optional BSP checkout has [separate access requirements](#optional-bsp-layer).
+See [optional BSPs](#optional-bsp-layer) for board source selection.
 
 On a new machine with a reviewed recipe, run
 
@@ -101,22 +102,14 @@ A successful prepare or plan does not verify an ARM64 installation.
 
 ## Optional BSP layer
 
-All default products use CM5 Base and work without this checkout.
-Before selecting MiniCore, populate the kas checkout on the host using a
-credential helper with read access to the private repository. Run this
-from the RoboForge root for a new checkout.
+CM5 Base uses the main checkout. On first use kas clones the selected
+public repository into `layers/meta-minicore` or `layers/meta-yr7635`.
+Use a fresh workspace when migrating from private or local BSP checkouts.
+kas manages the remote URL and checkout, so keep independent changes in a
+separate repository. The [MiniCore pin](../kas/minicore.yml) and
+[YR7635 pin](../kas/yr7635.yml) select the exact revisions.
 
-```sh
-git clone --single-branch --branch codex/cm5-v2 --no-tags \
-    https://github.com/horizon105457/bsp-orangepi-cm5.git layers/meta-minicore
-./build.sh fixture show cm5-minicore linux-dtb-rockchip
-./build.sh fixture plan cm5-minicore
-```
-
-For an existing managed checkout, run `git -C layers/meta-minicore fetch origin`
-on the host when the pin changes. kas selects the exact commit in
-[the board configuration](../kas/minicore.yml). Keep the checkout clean.
-Use a separate developer clone under `src/` for changes. The layer supplies
+For MiniCore, the layer supplies
 the machine, device tree inputs, IMU rules and sensor IQ recipe. The DTB
 recipe consumes files from that checkout directly. There is no second BSP
 mirror to seed in BitBake's download cache.

@@ -20,10 +20,9 @@
   A recipe name identifies deliveries only. See [H1–H10](full-hardware.md). Review the result with `./build.sh show PRODUCT`.
 - Keep `minimal` and `full` on Orange Pi CM5 Base (RK3588S). MiniCore V2
   uses the same module and its [own BSP](cloud-sources.md#optional-bsp-layer).
-  Keep `full-yr7635` only during bring-up. Converge on one `full` when RK3576 meets its requirements. Both full recipes inherit
-  [common applications](../config/overlays/full-common.yml) and select RT.
-  Keep [CPU isolation](cm5-realtime.md) and accelerated media in the CM5
-  product until the corresponding YR7635 capabilities are qualified.
+  Use the same `full` on YR7635 with its own pinned BSP. Keep
+  `full-yr7635` as a temporary software-media reference until F10.
+  Both inherit [common applications](../config/overlays/full-common.yml) and select RT.
 - Keep boot files on a separate ext4 BOOT partition. Use the matching kernel,
   DTB and Debian hooks for [updates](rockchip.md#kernel-and-dtb-maintenance).
 - Boot robots without operator input. Use one non-interactive extlinux

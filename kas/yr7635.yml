@@ -1,5 +1,4 @@
 # SPDX-License-Identifier: GPL-3.0-or-later
-# Local, optional BSP. No remote or release revision has been published.
 header:
   version: 23
   includes:
@@ -10,5 +9,7 @@ machine: yr7635-main-v20
 repos:
   roboforge:
     path: .
-    layers:
-      layers/meta-yr7635:
+  yr7635:
+    url: https://github.com/horizon105457/bsp-yr7635.git
+    commit: 4f1c9021f7bd9d3f90f38e03040567f01e04dd7f
+    path: layers/meta-yr7635

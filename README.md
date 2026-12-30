@@ -16,27 +16,26 @@ from declared sources. Inheritance never consumes an earlier image.
 project caches. Both passed offline checks. The full run needed a separate
 host export. Board testing is pending.
 
-The experimental [full-yr7635](config/products/full-yr7635.yml) targets
-YR7635 MAIN V20 (RK3576) with a [local BSP](docs/platform-architecture.md#full).
-It shares the [development environment](config/overlays/full-common.yml)
-including GNOME, ROS 2, Docker and software media. It uses shared CPUs with
-PREEMPT_RT. Both full images passed [local offline checks](docs/platform-architecture.md#full).
-Board boot, display, physical networking and acceleration still need hardware tests.
-Use `full-yr7635` during bring-up. [H1–H10](docs/full-hardware.md) tracks
-the remaining hardware requirements for `full` on RK3576.
+Both products support CM5 Base, MiniCore V2 and YR7635 MAIN V20.
+kas fetches the [optional BSPs](docs/cloud-sources.md#optional-bsp-layer)
+at pinned commits. The transitional [full-yr7635](config/products/full-yr7635.yml)
+keeps shared CPUs and software media for bring-up. For accelerated software
+on RK3576 select `full --board RK3576-yr7635`. Both camera inputs stay off
+pending module selection. See [validation status](docs/status.md) for the
+difference between integration and board testing.
 
 ### Board selection
 
 ```sh
 ./build.sh show full --board RK3588s-opiCM5-base
 ./build.sh plan full --board RK3588s-opiCM5-minicoreV2
-./build.sh show minimal --board RK3576-yr7635
+./build.sh show full --board RK3576-yr7635
 ```
 
 `--board` replaces only the inherited board for one invocation. Repeat it
 when resuming an overridden job. Lowercase spellings and existing MACHINE
-names work too. The product name is the delivery label. For example, either
-CM5 selection builds into `output/full-<UTC>/`. Check `RF_PRODUCT_BOARD`,
+names work too. The product name is the delivery label. For example, any
+board selection builds into `output/full-<UTC>/`. Check `RF_PRODUCT_BOARD`,
 `MACHINE` and `DTB_FILES` before building. Preserve an existing `build/`
 outside the workspace before switching boards. H1 changes the generated root
 PARTUUID once. Renaming the same recipe now preserves that ID.
@@ -44,10 +43,10 @@ PARTUUID once. Renaming the same recipe now preserves that ID.
 Keep device-specific recipes in Git-ignored `config/recipes/local-NAME.yml`.
 They can extend a shared product and add their own applications.
 
-Minimal is headless. CM5 `full` selects a [GNOME debugging desktop](docs/desktop.md)
-and Panthor firmware. Both SoCs use [Mesa](docs/desktop.md#gpu). The
+Minimal is headless. `full` selects a [GNOME debugging desktop](docs/desktop.md).
+Only CM5 needs Panthor firmware. Both SoCs use [Mesa](docs/desktop.md#gpu). The
 `RF_GPU_DRIVER` value in `show` identifies the kernel driver. Check
-`RF_FEATURES` for GPU selection. The local YR7635 BSP enables Panfrost bring-up. Rendering remains unverified.
+`RF_FEATURES` for GPU selection. The YR7635 BSP enables Panfrost bring-up. Rendering remains unverified.
 
 Review and accept the [Arm terms](layers/meta-roboforge-rockchip/NOTICE.md) and
 [RKNN SDK license](https://github.com/airockchip/rknn-toolkit2/blob/v2.5.0/LICENSE) before fetching full inputs.
@@ -65,11 +64,10 @@ The [validation status](docs/status.md) distinguishes local checks from public b
 
 Select a [carrier](docs/rockchip.md#selection-and-ownership) before building.
 Existing site recipes inheriting a product also inherit the new CM5 Base default.
-For MiniCore, [prepare the optional BSP layer](docs/cloud-sources.md#optional-bsp-layer)
-and set `board: RK3588s-opiCM5-minicoreV2` in a site recipe.
+For MiniCore, set `board: RK3588s-opiCM5-minicoreV2` in a site recipe.
 Do not cross-flash carrier images. Board testing is pending.
 
-Both CM5 products fetch DDR and BL31 firmware. Review and accept the
+All boards fetch DDR and BL31 firmware. Review and accept the
 [Rockchip binary terms](https://github.com/rockchip-linux/rkbin/blob/3e288fe814e059dd06833495f845cab04ac20a5c/LICENSE) before building.
 Keep the parent directory private. The checkout itself must be traversable
 by the rootless builder. A checkout created under umask 077 can fail this check.
@@ -212,7 +210,7 @@ Set `delivery` to the new delivery directory. Run the matching check from the pr
 ```sh
 ./build.sh verify "$delivery/image.wic" --product minimal         # minimal
 ./build.sh verify "$delivery/image.wic" --product full            # CM5 Base
-./build.sh verify "$delivery/image.wic" --product full-yr7635    # YR7635 MAIN V20
+./build.sh verify "$delivery/image.wic" --product full --board RK3576-yr7635
 ```
 
 Builders cannot consume previous deliveries. Keep the delivery private.

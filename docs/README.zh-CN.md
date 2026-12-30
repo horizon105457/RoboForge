@@ -18,22 +18,23 @@ RoboForge 面向机器人实时 Linux 的系统集成与交付。当前预览版
 [取源说明](cloud-sources.md) · [单机身份与 SSH](identity.md) · [网络恢复](network-access.md) · [主机共享与热点上网](host-sharing.md) · [代理管理](proxy-manager.md) · [本地会话](desktop.md)
 
 **选择 full**　Orange Pi CM5 核心板采用 RK3588S，默认载板为 CM5 Base，产品名沿用 `full`。
-YR7635 MAIN V20 采用 RK3576，产品名为 [full-yr7635](../config/products/full-yr7635.yml)，需要本地独立 BSP。
-两份 full 镜像已通过本地整盘构建和离线验收，共享 GNOME、ROS 2 和开发工具。YR7635 使用共享 CPU 和软件媒体路径。
-两平台统一使用 [Mesa](desktop.md#gpu)。`show` 中的 `RF_GPU_DRIVER` 仅表示内核驱动选型，是否选择 GPU 功能看 `RF_FEATURES`。YR7635 本地 BSP 已启用 GPU 节点，渲染待验。
+CM5 Base、MiniCore V2 和 YR7635 MAIN V20（RK3576）共用 minimal 和 full。
+kas 自动检出[固定版本的 BSP](cloud-sources.md#optional-bsp-layer)。
+[full-yr7635](../config/products/full-yr7635.yml) 保留共享 CPU 和软件媒体供对照。YR7635 两路 CSI 默认关闭。
+两平台统一使用 [Mesa](desktop.md#gpu)。`show` 中的 `RF_GPU_DRIVER` 仅表示内核驱动选型，是否选择 GPU 功能看 `RF_FEATURES`。YR7635 BSP 已启用 GPU 节点，渲染待验。
 显示、网络硬件和加速能力见[验收范围](platform-architecture.md#full)。
 `cm5-robot` 是 Orange Pi CM5 的测试配方，`robot.yml` 是软件叠加层。
 
 **临时选择板型**　使用 `./build.sh show full --board RK3588s-opiCM5-base`、
 `./build.sh plan full --board RK3588s-opiCM5-minicoreV2` 或
-`./build.sh show minimal --board RK3576-yr7635`。板名也可写成全小写或原 MACHINE。
+`./build.sh show full --board RK3576-yr7635`。板名也可写成全小写或原 MACHINE。
 `--board` 只在本次调用覆盖继承后的 board，产物仍以配方名标识。切板须先移存已有 build/。
 恢复任务时重复原参数。H1 调整了根分区 PARTUUID 的生成方式，首次升级会改变标识，之后仅改配方名不再改变标识。
-RK3576 暂用 `full-yr7635`，统一 Full 的硬件前提见[分批方案](full-hardware.md)。
+三板的构建与硬件验收进度见[收尾计划](full-convergence.md)。
 
 **板型迁移**　`minimal` 和 `full` 默认使用 CM5 Base。已有 MiniCore 站点配方若仅继承产品，需显式添加
 `board: RK3588s-opiCM5-minicoreV2`。该板默认选择 I2C5 IMU，设置 `hardware: {imu: false}`
-可切换到 UART1。首次选择 MiniCore 需[准备私有 BSP 层](cloud-sources.md#optional-bsp-layer)。用 `./build.sh show local-NAME` 核对 MACHINE、DTB_FILES 和 KERNEL_NAME。
+可切换到 UART1。用 `./build.sh show local-NAME` 核对 MACHINE、DTB_FILES 和 KERNEL_NAME。
 更换底板也会改变系统分区 PARTUUID。两种底板的 Wic 不可混刷，详见[硬件适配](rockchip.md)。
 
 各产品构建前均需审阅并接受 [DDR 和 BL31 固件协议](https://github.com/rockchip-linux/rkbin/blob/3e288fe814e059dd06833495f845cab04ac20a5c/LICENSE)。建议使用私有父目录，源码根目录须能由无特权构建用户遍历。
@@ -225,7 +226,8 @@ prepare 不操作构建目录。同产品构建复用工作区，切换产品请
 | `layers/meta-roboforge-products/` | 目标文件系统与交付形式 |
 | `layers/meta-roboforge-rockchip/` | 板型选择、芯片、内核与引导集成 |
 | `layers/meta-roboforge-modules/` | 可选 Git 源码构建适配，模块实现归开发仓 |
-| `layers/meta-minicore/` | 选用 MiniCore 时由 kas 按固定提交检出的私有 BSP 层，首次使用需[准备源码](cloud-sources.md#optional-bsp-layer) |
+| `layers/meta-minicore/` | MiniCore V2 的公开 BSP，由 kas 按固定提交检出 |
+| `layers/meta-yr7635/` | YR7635 的公开 BSP，由 kas 按固定提交检出 |
 | `src/bsp-orangepi-cm5/` | 可选开发仓，工作树改动不参与默认构建 |
 | `tests/` | 离线策略测试与原生配置验收 |
 

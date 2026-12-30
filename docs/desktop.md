@@ -1,6 +1,6 @@
 # 本地控制台、桌面与 GPU
 
-minimal 默认无桌面。CM5 的 full 默认启用 GNOME、Xorg 和 GPU。YR7635 的 full-yr7635 安装 GNOME，未显式选择 GPU 软件，MAIN V20 自 DTB r12 起接入 HDMI，实板输出待验。私有差分可选 `features.desktop.mode` 为 `none`、`cli`、`xfce4` 或 `gnome`。
+minimal 默认无桌面。三板的 full 默认启用 GNOME、Xorg 和 GPU。YR7635 的过渡配方 full-yr7635 安装 GNOME，未显式选择 GPU 软件，MAIN V20 自 DTB r12 起接入 HDMI，实板输出待验。私有差分可选 `features.desktop.mode` 为 `none`、`cli`、`xfce4` 或 `gnome`。
 CM5 的 cli 使用 HDMI tty1，XFCE 使用 LightDM，GNOME 使用 GDM，图形会话使用 Xorg。共享配方默认关闭自动登录，带有公开的开发密码。请在[单机配方](identity.md)覆盖。
 
 full 只显式选择 GDM、GNOME Shell、会话服务、设置、终端、文件管理器、文本编辑器和密钥环等必要组件。
@@ -22,7 +22,7 @@ full 只显式选择 GDM、GNOME Shell、会话服务、设置、终端、文件
 ```sh
 ./build.sh show full --board RK3588s-opiCM5-base
 ./build.sh show full --board RK3588s-opiCM5-minicoreV2
-./build.sh fixture show yr7635-gpu
+./build.sh show full --board RK3576-yr7635
 ./build.sh show full-yr7635
 ```
 

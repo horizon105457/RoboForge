@@ -125,7 +125,7 @@ CM5 Base、MiniCore V2 和 YR7635 同等纳入每批适用的检查。MiniCore V
 | 独立组件 | CamIO 核心选择、ISP39 包装、YOLO 和 LLM 均有本地候选。公开固定源未变 | 上游版本可获取性和最终集成单包。实际模型、相机和压力测试 |
 | YR7635 BSP | 在与 Y2 摘要相同的 standard、RT DTB 包上复核双 NPU 中断、GPU 时钟、OPP、六组 IOMMU、MPP 服务和禁用状态。两个 DTB 摘要相同 | 供电绑定、核心板和载板节点启用、DDR 与 eMMC 实测、显示及外设 |
 
-当前 `./build.sh show full --board RK3576-yr7635` 在取源前因 rkrobot-yolo 不兼容而失败。即使只解除这一项，仍有其他模块与硬件条件。保留 full-yr7635 和 full-common。不得通过更名、修改机型白名单或减少包来绕过验收。
+H10 时 RK3576 仍受旧组件限制。后续 [F4](full-convergence.md#f4-候选联调) 已引入支持双平台的固定版本。以下为 H10 时的待办，最新状态见[构建记录](status.md)。
 
 1. 分别审查候选组件的公开可获取性与使用条件。确认后更新固定版本，验证两种 SoC 的应用单包，并按 H8 接入 CSI。继续保留无权重、无自动启动。
 2. 在独立 BSP 逐组核对电源、时钟和板级资源。分别验证 RK3576 RGA2 与 RK3588S RGA3 的像素结果、DMA-BUF 导入释放和内存限制。软件 ABI 由 [F2](full-convergence.md#rga-放行条件) 单独判定。MiniCore V2 继续独立验收。

@@ -22,10 +22,10 @@ modules:
   rkrobot-yolo:
     license: Apache-2.0
     github: horizon105457/rkrobot-yolo
-    machine: rk3588
+    machine: [rk3588, rk3576]
     source:
       branch: main
-      commit: 6c8e1cf6d7a0d98904130f061f338fd4001339f9
+      commit: 67a66669567add8f7c9fd564536b355d011c67f2
       build: debian
       depends: [rockchip-rknn-dev, rockchip-rga-dev, rockchip-npu-access, rkrobot-camera-dev]
   telemetry-agent:
@@ -38,7 +38,7 @@ modules:
   camio:
     license: "GPL-3.0-or-later & Apache-2.0 & LGPL-2.1-or-later"
     install: [rk-camio-full]
-    machine: rk3588
+    machine: [rk3588, rk3576]
     site:
       key: camio
       suffix: .yaml
@@ -50,14 +50,14 @@ modules:
     github: horizon105457/camio
     source:
       branch: main
-      commit: 51c925e326c231130d768670d34461f19a830182
+      commit: 3548d40204903ff23e49027e248bcd62409f88ef
       build: recipe
   rkrobot-llm:
     license: Apache-2.0
     github: horizon105457/rkrobot-llm
-    machine: rk3588
+    machine: [rk3588, rk3576]
     source:
       branch: main
-      commit: 0f25a0e60ce251909614e9077123a7c32bde82e6
+      commit: aaeb66f2819454b9b636abd2cb4144a3bf4639db
       build: debian
       depends: [rockchip-rkllm-dev, rockchip-npu-access]

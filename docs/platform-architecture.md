@@ -77,7 +77,7 @@ RF_RK3576_DEB="$deb" ./build.sh test --require test_minimal_delivery.RK3576Kerne
 
 ## Y3
 
-YR7635 MAIN V20 通过[板级配置](../config/boards/yr7635-main-v20.yml)和 [kas](../kas/yr7635.yml) 接入本地独立仓库 `layers/meta-yr7635`。需要含 Y3 修改的 BSP，当前尚未发布或固定远程提交。其 `docs/y3.md` 记录复测步骤、单包摘要和待验项。通用 SoC 继续只提供单包。离线[测试配方](../tests/fixtures/recipes/yr7635-main-v20.yml)不配置登录账户、网络服务或首次扩容。
+YR7635 MAIN V20 通过[板级配置](../config/boards/yr7635-main-v20.yml)和 [kas](../kas/yr7635.yml) 接入[固定版本的公开 BSP](https://github.com/horizon105457/bsp-yr7635/tree/4f1c9021f7bd9d3f90f38e03040567f01e04dd7f)。其 `docs/y3.md` 记录复测步骤、单包摘要和待验项。通用 SoC 继续只提供单包。离线[测试配方](../tests/fixtures/recipes/yr7635-main-v20.yml)不配置登录账户、网络服务或首次扩容。
 
 ```bash
 ./build.sh fixture show yr7635-main-v20
@@ -101,16 +101,16 @@ YR7635 MAIN V20 的 Linux 6.12.69 standard 完成整盘和离线维护验证。�
 
 | 产品或测试配方 | 核心板与载板 | 本阶段范围 |
 | --- | --- | --- |
-| [full](../config/products/full.yml) | Orange Pi CM5（RK3588S）＋ CM5 Base | 保留 CPU 隔离、GPU、硬件媒体、CamIO、NPU、YOLO 和 LLM 工具。默认不带模型权重 |
+| [full](../config/products/full.yml) | CM5 Base、MiniCore V2 或 YR7635 MAIN V20 | 保留 CPU 隔离、GPU、硬件媒体、CamIO、NPU、YOLO 和 LLM 工具。默认不带模型权重 |
 | [cm5-minicore](../tests/fixtures/recipes/cm5-minicore.yml) | 同一款 Orange Pi CM5 ＋ MiniCore V2 | 继承 full，更换载板，仅做配置与任务计划回归 |
-| [full-yr7635](../config/products/full-yr7635.yml) | YR7635（RK3576）＋ MAIN V20 | 共享 CPU、软件 GStreamer、GNOME 用户空间。设备树保持 Y4 的最小外设范围 |
+| [full-yr7635](../config/products/full-yr7635.yml) | YR7635（RK3576）＋ MAIN V20 | 共享 CPU、软件 GStreamer、GNOME 用户空间，沿用当前板级设备树 |
 
 两款 full 从 [minimal](../config/products/minimal.yml) 继承 Linux 6.12 RT、账户、密码认证、构建时登录密钥、首启主机身份、网络管理和扩容策略。
 [full-common](../config/overlays/full-common.yml) 复用 development，统一 GNOME/Xorg、ROS 2 Jazzy、DDS、Docker、OpenCV、GStreamer、DroneCAN 和遥测。
 单独的 [robot 叠加层](../config/overlays/robot.yml) 用于开发测试，未参与 full 继承链。`cm5-robot` 明确选择 Orange Pi CM5 Base 的无人值守启动。
 
-YR7635 需要本地 `layers/meta-yr7635`，使用 `./build.sh show full-yr7635` 和 `./build.sh plan full-yr7635` 检查。
-禁止通过覆盖 CM5 full 的 board 来沿用其驱动。离线验收使用 `./build.sh verify IMAGE.wic --product full-yr7635`。
+使用 `./build.sh show full --board RK3576-yr7635` 和 `./build.sh plan full --board RK3576-yr7635` 检查。
+离线验收使用 `./build.sh verify IMAGE.wic --product full --board RK3576-yr7635`。
 检查 RT 内核、eMMC 引导链、服务、GNOME 会话配置与软件包清单，拒绝混入 CM5 专用包。实板显示、物理联网、CAN、相机和硬件加速需分别验证。
 
 ### 2026-12-30 本地验收

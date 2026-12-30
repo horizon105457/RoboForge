@@ -390,12 +390,18 @@ class LocalIdentityTest(unittest.TestCase):
         self.assertFalse(list(self.output.iterdir()))
 
     def test_local_yr7635_full(self):
-        for name in ("full", "full-yr7635"):
-            path = f"config/products/{name}.yml"
-            shutil.copyfile(product.ROOT / path, self.root / path)
-        self.invoke("--board", "yr7635-main-v20", product_name="full", success=False)
-        self.assertFalse(self.site.exists())
+        path = "config/products/full-yr7635.yml"
+        shutil.copyfile(product.ROOT / path, self.root / path)
         self.invoke(product_name="full-yr7635")
+        base, meta = resolve(self.recipe)
+        self.assertEqual(base, "kas/yr7635.yml")
+        self.assertIn('RF_FEATURE_DOCKER_USER_ACCESS = "0"', meta["local_conf_header"]["zz_rf_product"])
+
+    def test_full_board_override_yr7635(self):
+        path = "config/products/full.yml"
+        shutil.copyfile(product.ROOT / path, self.root / path)
+        self.invoke("--board", "yr7635-main-v20", product_name="full")
+        self.assertEqual(yaml.safe_load(self.recipe.read_text())["extends"], ["../products/full.yml"])
         base, meta = resolve(self.recipe)
         self.assertEqual(base, "kas/yr7635.yml")
         self.assertIn('RF_FEATURE_DOCKER_USER_ACCESS = "0"', meta["local_conf_header"]["zz_rf_product"])

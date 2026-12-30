@@ -18,7 +18,7 @@ BASE, MINI, YR = boards.PUBLIC.values()
 
 class BoardSelection(unittest.TestCase):
     def test_equivalent_overrides(self):
-        for label, product_name in ((BASE, "full"), (MINI, "full"), (YR, "minimal")):
+        for label, product_name in ((BASE, "full"), (MINI, "full"), (YR, "minimal"), (YR, "full")):
             source = ROOT / "config/products" / (product_name + ".yml")
             pins = offline_inputs(product.configure(source, label)[0])
             expected = product.resolve(source, pins, board=label)
@@ -36,10 +36,10 @@ class BoardSelection(unittest.TestCase):
 
     def test_reject_before_fetch(self):
         for argv in (["--board"], ["--board", "../unknown"], ["--board", "unknown"],
-                     ["--board", BASE, "--board", MINI], ["--board", YR]):
+                     ["--board", BASE, "--board", MINI]):
             result = subprocess.run([ROOT / "build.sh", "prepare", "full", *argv], capture_output=True)
             self.assertNotEqual(result.returncode, 0)
-            self.assertIn(b"incompatible with yr7635-main-v20" if argv[-1] == YR else b"board", result.stderr)
+            self.assertIn(b"board", result.stderr)
 
     def test_recovery_matches_original_board(self):
         path = ROOT / "config/products/full.yml"

@@ -3,17 +3,14 @@
 ## ARM64 platform work
 
 [Full hardware qualification](full-hardware.md) covers both CM5 carriers
-and YR7635. All three minimal plans and both CM5 full plans pass. YR7635
-still uses full-yr7635. Its default remains shared CPU and software media.
-The published application revisions block full on RK3576 before fetching.
-[Local F1-F5 candidates](full-convergence.md) passed all three Full plans
-and both SoCs' application and CSI package checks. The RK3576 RT kernel
-metapackage now provides the CamIO RGA ABI for the reviewed r11 kernel.
-The standard kernel has no RGA ABI declaration. No candidate image was built.
+and YR7635. Both products use the same three board selections. The [public pins](cloud-sources.md)
+include both optional BSPs and the dual-platform CamIO, YOLO and LLM sources.
+The [Full plans](full-convergence.md#f4-公开取源) passed for all three boards.
+The RK3576 RT kernel metapackage provides the reviewed CamIO RGA ABI.
+The standard kernel has no RGA ABI declaration.
 
 RK3576 has package evidence for CPU isolation, RKNPU2, MPP, RGA, Panfrost,
-generic CamIO and ISP39. CamIO CSI, YOLO and LLM changes remain local
-candidates. Both platforms use [Mesa](desktop.md#gpu) with Panthor on
+generic CamIO and ISP39. Both platforms use [Mesa](desktop.md#gpu) with Panthor on
 RK3588S and Panfrost on RK3576. YR7635 DTB r9 adds the GPU supply and
 Panfrost interrupt mapping to r8 RGA2 support. GPU DVFS remains off. DTB r10 enables
 both NPU cores with the RK806 supply and IOMMU. DTB r11 adds MPP, two
@@ -23,23 +20,15 @@ The [display checks](desktop.md) cover the DTB and kernel only. DTB r13
 selects the J21 I2C pin group. [Both camera inputs](full-convergence.md#f8-main-v20-相机)
 stay disabled until a sensor and lens are selected. Both SoCs' CamIO and
 kernel metapackages passed separate offline APT simulations.
-With local package samples, 191 of 192 tests passed. The skipped ROS
-camera dependency graph passed separately using historical package metadata.
 Full uses the camera API package's existing video group rules for MPP and RGA.
-
-The [earlier development images](platform-architecture.md#full) for CM5 Base
-and YR7635 passed offline rechecks. The earlier YR7635 standard image also
-passed an isolated kernel update rehearsal. No H-series image was built.
-Board boot, timing, peripherals and acceleration remain untested.
 
 ## RC.2 development
 
-The [F4 release review](full-convergence.md#f4-发布前复核) reproduced all six
-candidate plans from restored sources. Anonymous preparation succeeded for
-the current managed applications. The three replacement commits remain
-local, MiniCore requires repository access and YR7635 needs a published BSP
-pin. Keep the [RC.2 checks](rc2-governance.md) open for clean image builds
-and track board acceptance separately.
+The [F4 release review](full-convergence.md#f4-公开取源) covers anonymous
+source acquisition and native task plans. Earlier development images used
+different inputs. [Image checks](roadmap.md) and separate board acceptance
+remain open. The `full-yr7635` bring-up product retains shared CPUs and
+software media.
 
 ## RC.1 frozen source candidate
 

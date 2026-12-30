@@ -10,6 +10,6 @@ repos:
   roboforge:
     path: .
   minicore:
-    url: https://github.com/horizon105457/bsp-orangepi-cm5.git
+    url: https://github.com/horizon105457/bsp-minicore-v2.git
     commit: b172274338f879b75d90e59b8dec8791784287e4
     path: layers/meta-minicore

@@ -1,6 +1,6 @@
 # RK3588 kernel and Orange Pi CM5 BSP layers
 
-For the local RK3576 YR7635 MAIN V20 layout and boot checks, see
+For the RK3576 YR7635 MAIN V20 layout and boot checks, see
 [Y3](platform-architecture.md#y3). The CM5 UBOOT partition below is specific
 to the two-file loader.
 
@@ -15,11 +15,11 @@ and selects any additional repositories and layers. A machine can use
 machine overrides, recipes and `.bbappend` files at any level.
 
 The [MiniCore board](../config/boards/orangepi-cm5-minicore-v2.yml) and Base inherit
-[the same CM5 settings](../config/boards/include/orangepi-cm5.yml) independently. Its [kas file](../kas/minicore.yml) adds a pinned private
+[the same CM5 settings](../config/boards/include/orangepi-cm5.yml) independently. Its [kas file](../kas/minicore.yml) adds a pinned public
 layer under `layers/meta-minicore`. The machine requires the CM5 include.
 A DTB append adds the selected DTS and Kbuild via `FILESEXTRAPATHS`,
 `SRC_URI` and `RF_DTS_FILES`. The common recipe retains the CM5 core DTSIs.
-[Prepare the private checkout](cloud-sources.md#optional-bsp-layer) first.
+kas [fetches the pinned checkout](cloud-sources.md#optional-bsp-layer).
 
 To build for MiniCore, put this example in `config/recipes/local-mini.yml`.
 
@@ -90,12 +90,12 @@ values.
 ## Source inputs
 
 The reference platform uses the three pinned Linux, U-Boot and rkbin sources.
-Only MiniCore requires the [private BSP layer](cloud-sources.md#optional-bsp-layer). Product modules
+MiniCore uses a [public BSP layer](cloud-sources.md#optional-bsp-layer). Product modules
 have their own source and redistribution requirements.
 
 | Git path | Required ref | Recipe |
 | --- | --- | --- |
-| [horizon105457/bsp-orangepi-cm5](https://github.com/horizon105457/bsp-orangepi-cm5) | `codex/cm5-v2` at `b172274338f8` | MiniCore BSP layer |
+| [horizon105457/bsp-minicore-v2](https://github.com/horizon105457/bsp-minicore-v2) | `main` at `b172274338f8` | MiniCore BSP layer |
 | [horizon105457/kernel](https://github.com/horizon105457/kernel) | `develop-6.12-rkrobot-core` | [Shared Linux source](../layers/meta-roboforge-rockchip/recipes-kernel/linux/rockchip-source.inc) |
 | [horizon105457/u-boot](https://github.com/horizon105457/u-boot) | `rk35xx-cm5` | [u-boot-rockchip](../layers/meta-roboforge-rockchip/recipes-bsp/u-boot/u-boot-rockchip_2024.01.bb) |
 | [rockchip-linux/rkbin](https://github.com/rockchip-linux/rkbin) | `master` | [rkbin-rk3588](../layers/meta-roboforge-rockchip/recipes-bsp/rkbin/rkbin-rk3588_1.0.bb) |
@@ -128,7 +128,7 @@ Site overrides retain the standard BitBake Git command.
 
 The product schema does not accept raw kas headers. Maintain site-specific
 mirror changes in a private layer and keep the pinned revisions intact.
-Advance the kas commit in `kas/minicore.yml` for a private BSP update. Increment the relevant
+Advance the kas commit in `kas/minicore.yml` for a BSP update. Increment the relevant
 package revision for every published change. Kernel and DTB recipes use
 the same vendor revision. Recheck binding headers and Kbuild interfaces
 when changing this revision.
