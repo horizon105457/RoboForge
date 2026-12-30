@@ -107,6 +107,11 @@ class BoardSelection(unittest.TestCase):
                 (verify.YR7635, "rk-camio-csi-isp39", "rockchip-rkaiq-isp39-runtime", "rk-camio-csi-isp30")):
             packages = dict.fromkeys(common, "0.6.8")
             packages.update({csi: "0.1+r2", "rk-camio-full": "0.1+r2", runtime: "6.33.0+rfr1"})
+            if machine == verify.YR7635:
+                kernel = "linux-image-6.12.69-rf-rk3576-rt"
+                with self.assertRaisesRegex(ValueError, "RGA kernel"):
+                    verify.check_camio_full(packages | {kernel: "6.12.69+rfr9"}, machine)
+                packages[kernel] = "6.12.69+rfr11"
             verify.check_camio_full(packages, machine)
             if machine == verify.YR7635:
                 with self.assertRaisesRegex(ValueError, "automatic core"):

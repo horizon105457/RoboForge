@@ -120,11 +120,12 @@ class YR7635(unittest.TestCase):
     def test_media_requires_both_drivers(self):
         packages = {"librockchip-mpp1", "rockchip-rga-runtime", "gstreamer1.0-rockchip1"}
         record = dict(requested_packages=sorted(packages))
-        config = "CONFIG_ROCKCHIP_MULTI_RGA=y\nCONFIG_ROCKCHIP_MPP_SERVICE=y"
+        config = "\n".join(f"CONFIG_{key}=y" for key in
+                           ("ROCKCHIP_MULTI_RGA", "ROCKCHIP_IOMMU", "DMA_SHARED_BUFFER", "ROCKCHIP_MPP_SERVICE"))
         verify.check_yr7635_packages(None, packages, record, config)
-        for wrong in config.splitlines():
+        for missing in config.splitlines():
             with self.assertRaises(ValueError):
-                verify.check_yr7635_packages(None, packages, record, wrong)
+                verify.check_yr7635_packages(None, packages, record, config.replace(missing, ""))
         with self.assertRaises(ValueError):
             verify.check_yr7635_packages(None, packages, {}, config)
 

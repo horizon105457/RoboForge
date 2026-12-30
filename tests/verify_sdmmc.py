@@ -884,6 +884,8 @@ def check_camio_full(installed, machine):
     require(installed[csi] == installed["rk-camio-full"], "CSI version mismatch")
     require(re.match(r"6\.33\.0(?:[+-]|$)", installed[runtime]), "AIQ version mismatch")
     if machine == YR7635:
+        require(installed.get("linux-image-6.12.69-rf-rk3576-rt") == "6.12.69+rfr11",
+                "unqualified RK3576 RGA kernel")
         require(subprocess.run(["dpkg", "--compare-versions", installed["rk-camio-rga"], "ge", "0.6.8"]).returncode == 0,
                 "CamIO RGA lacks automatic core selection")
 
@@ -906,8 +908,9 @@ def check_yr7635_packages(root, installed, metadata, config):
     require(media.intersection(installed) == media.intersection(requested), "unexpected media packages")
     if "librockchip-mpp1" in installed:
         require("CONFIG_ROCKCHIP_MPP_SERVICE=y" in config.splitlines(), "missing MPP driver")
-    if "rockchip-rga-runtime" in installed:
-        require("CONFIG_ROCKCHIP_MULTI_RGA=y" in config.splitlines(), "missing RGA driver")
+    if "rockchip-rga-runtime" in installed or "rk-camio-rga" in installed:
+        for key in ("ROCKCHIP_MULTI_RGA", "ROCKCHIP_IOMMU", "DMA_SHARED_BUFFER"):
+            require(f"CONFIG_{key}=y" in config.splitlines(), "missing RGA support: " + key)
     if "gstreamer1.0-rockchip1" in installed:
         require({"librockchip-mpp1", "rockchip-rga-runtime"} <= set(installed), "incomplete media bridge")
     apps = {"rkrobot-yolo", "rkrobot-llm"}
