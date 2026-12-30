@@ -959,7 +959,13 @@ def check_yr7635_initrd(config, entries):
         require(entry in entries, "missing initramfs file " + entry)
 
 
-def check_yr7635_devices(board, installed, gpu_driver):
+def check_yr7635_hdmi_kernel(config):
+    for key in ("DRM_ROCKCHIP", "ROCKCHIP_VOP2", "ROCKCHIP_IOMMU",
+                "ROCKCHIP_DW_HDMI_QP", "PHY_ROCKCHIP_SAMSUNG_HDPTX"):
+        require(f"CONFIG_{key}=y" in config.splitlines(), "missing HDMI support: " + key)
+
+
+def check_yr7635_devices(board, installed, gpu_driver, *, hdmi=False):
     def prop(node, key):
         return subprocess.check_output(["fdtget", board, node, key], text=True).strip()
 
@@ -982,6 +988,20 @@ def check_yr7635_devices(board, installed, gpu_driver):
                  "rkisp"):
         expected = "okay" if name in ("sdhci", "i2c1", "tsadc") else "disabled"
         require(prop(prop("/__symbols__", name), "status") == expected, "unexpected DT status: " + name)
+    if hdmi:
+        vop = with_mmu("vop")
+        enabled("vp0")
+        output = prop("/__symbols__", "vp0_out_hdmi")
+        endpoint = enabled("hdmi_in_vp0")
+        tx = enabled("hdmi")
+        require(prop(vop, "vop-supply") == prop(prop("/__symbols__", "vdd_logic_s0"), "phandle"),
+                "wrong VOP supply")
+        require(prop(enabled("route_hdmi"), "connect") == prop(output, "phandle")
+                and prop(output, "remote-endpoint") == prop(endpoint, "phandle")
+                and prop(endpoint, "remote-endpoint") == prop(output, "phandle"), "wrong HDMI route")
+        require(prop(tx, "phys") == prop(enabled("hdptxphy"), "phandle"), "wrong HDMI PHY")
+        gpio4 = prop("/__symbols__", "gpio4")
+        require(prop(tx, "enable-gpios") == prop(gpio4, "phandle") + " 22 0", "wrong TMDS switch")
     if gpu_driver == "panfrost":
         gpu = enabled("gpu")
         supply = prop("/__symbols__", "vdd_gpu_s0")
@@ -1186,9 +1206,14 @@ def main():
             check_access(root, installed, args.access[0], Path(args.access[1]))
         board = exports / Path(paths["fdt"]).name
         if yr:
-            check_yr7635_devices(board, installed, metadata.get("gpu_driver", metadata.get("gpu_stack")))
-            if desktop != "none":
-                print("YR7635 desktop checked in userspace only. Display and acceleration unverified.")
+            driver = metadata.get("gpu_driver", metadata.get("gpu_stack"))
+            # Pre-r12 software desktops shipped without a display route.
+            dtb_version = installed[f"linux-dtb-{board_id}-{rel}"]
+            hdmi = desktop != "none" and (driver == "panfrost" or subprocess.run(
+                ["dpkg", "--compare-versions", dtb_version, "ge", "6.12.69+rfr12"]).returncode == 0)
+            if hdmi:
+                check_yr7635_hdmi_kernel(config_text)
+            check_yr7635_devices(board, installed, driver, hdmi=hdmi)
         else:
             check_cm5_devices(board, mux, installed, desktop, config_text)
         if args.mdns:

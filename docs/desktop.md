@@ -1,7 +1,7 @@
 # 本地控制台、桌面与 GPU
 
-minimal 默认无桌面。CM5 的 full 默认启用 GNOME、Xorg 和 GPU。YR7635 的 full-yr7635 安装 GNOME，未显式选择 GPU 软件，显示和 HDMI 仍待适配。私有差分可选 `features.desktop.mode` 为 `none`、`cli`、`xfce4` 或 `gnome`。
-cli 使用 HDMI tty1，XFCE 使用 LightDM，GNOME 使用 GDM，图形会话使用 Xorg。共享配方默认关闭自动登录，带有公开的开发密码。请在[单机配方](identity.md)覆盖。
+minimal 默认无桌面。CM5 的 full 默认启用 GNOME、Xorg 和 GPU。YR7635 的 full-yr7635 安装 GNOME，未显式选择 GPU 软件，MAIN V20 自 DTB r12 起接入 HDMI，实板输出待验。私有差分可选 `features.desktop.mode` 为 `none`、`cli`、`xfce4` 或 `gnome`。
+CM5 的 cli 使用 HDMI tty1，XFCE 使用 LightDM，GNOME 使用 GDM，图形会话使用 Xorg。共享配方默认关闭自动登录，带有公开的开发密码。请在[单机配方](identity.md)覆盖。
 
 full 只显式选择 GDM、GNOME Shell、会话服务、设置、终端、文件管理器、文本编辑器和密钥环等必要组件。
 不安装完整 ubuntu-desktop 元包，关闭推荐包、桌面动画和打印通知，默认不选浏览器及额外音频服务。
@@ -27,7 +27,7 @@ full 只显式选择 GDM、GNOME Shell、会话服务、设置、终端、文件
 ```
 
 1. 将上面的 `show` 换为 `plan` 核对依赖。前三项应在 `RF_FEATURES` 中包含独立的 `gpu`，选择 `libgl1-mesa-dri`、`libegl-mesa0`、`libgbm1`，默认开发账户具有 render 组权限。第四项和 minimal 应关闭 GPU 功能。驱动选型仍会显示，桌面或其他设备也可引入 Mesa 和 render 组。
-2. 对匹配的内核包检查对应 DRM 模块、模块索引和配置。另一种 DRM GPU 驱动、MALI400 和 MALI_MIDGARD 均不得启用。板级 DTB 单独核验。CM5 启用 GPU 时检查节点为 okay。YR7635 选用 Panfrost 时核对 GPU 节点启用、mali-supply 指向 vdd_gpu_s0，以及 job、mmu、gpu 中断名称。首版不启用 GPU 动态调频，需实测供电与时钟。
+2. 对匹配的内核包检查对应 DRM 模块、模块索引和配置。另一种 DRM GPU 驱动、MALI400、MALI_MIDGARD 和 MALI_BIFROST 均不得启用。板级 DTB 单独核验。CM5 启用 GPU 时检查节点为 okay。YR7635 选用 Panfrost 时核对 GPU 节点启用、mali-supply 指向 vdd_gpu_s0，以及 job、mmu、gpu 中断名称。首版不启用 GPU 动态调频，需实测供电与时钟。
 3. 对可信交付执行 `./build.sh verify --board "$BOARD" "$WIC"`。新交付的 `gpu_driver` 记录启用的驱动，功能关闭时为 `null`。旧交付兼容 `gpu_stack`，两个字段冲突时拒绝。更早的 CM5 交付按固件包识别。启用时核对上表、内核模块索引、三个 Mesa 包与 DRI 入口。仅 Panthor 校验固件及许可摘要。离线结果不能证明驱动已绑定。
 
 ### 实板验收（另行授权）
@@ -85,8 +85,16 @@ features:
 板级配置选择 SoC 和设备树，SoC 提供 GPU 配方，Noble 提供会话和应用包。
 `audio` 添加 PipeWire Pulse 与 WirePlumber，`browser` 添加 Epiphany。
 二者只适用于图形会话。使用显式安装列表与 APT 的 no-install-recommends，
-不依赖桌面元包。共享内核包含 framebuffer 控制台，启用本地会话后才向启动项追加
+不依赖桌面元包。CM5 内核包含 framebuffer 控制台，启用本地会话后才向启动项追加
 `console=tty0`，串口保持最后一项。禁用整机睡眠，保留显示器节能能力。
+
+### YR7635 MAIN V20
+
+默认 HDMI 路径为 VOP 的 VP0 → HDMI QP → HDPTX → J5600。桌面验收对 r12 起的
+DTB 和选择 Panfrost 的桌面检查内核、供电、端点和 TMDS 开关。旧软件桌面保留
+原验收范围。当前 RK3576 RT 内核未启用 DRM_FBDEV_EMULATION，不能假定 HDMI
+可见 tty1 或内核启动日志。使用串口诊断，图形会话以 DRM/KMS、EDID、1080p60
+实际输出及拔插恢复为准。HDMI 输出与 GPU 加速分别验证。eDP 和 DSI 保持关闭。
 
 ## 本地开发边界
 

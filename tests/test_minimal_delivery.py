@@ -9,7 +9,7 @@ import tempfile
 import unittest
 
 from scripts.product import ROOT
-from verify_sdmmc import boot_paths, check_gpu_kernel, check_kernel
+from verify_sdmmc import boot_paths, check_gpu_kernel, check_kernel, check_yr7635_hdmi_kernel
 
 
 LINUX = ROOT / "layers/meta-roboforge-rockchip/recipes-kernel/linux"
@@ -58,6 +58,7 @@ class RK3576Kernel(unittest.TestCase):
                            "ROCKCHIP_RKNPU_DRM_GEM"):
                 self.assertIn(f"CONFIG_{symbol}=y", symbols, symbol)
             modules = root / "lib/modules" / release
+            check_yr7635_hdmi_kernel(config)
             check_gpu_kernel(config, "panfrost", (modules / "modules.dep").read_bytes())
             self.assertNotRegex(config, r"(?m)^CONFIG_ROCKCHIP_RKNPU3=[ym]$")
             self.assertTrue(list(modules.rglob("panfrost.ko*")))

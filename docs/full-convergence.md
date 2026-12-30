@@ -273,3 +273,20 @@ mpp_service、misc 下的 rga 和 dma_heap 下的 system、system-uncached 四�
 跳过的 ROS 相机依赖图用历史 0.2.0 包的控制信息与文件目录单独复测通过。
 未执行历史 ROS 包中的代码。仅在隔离工作区试建的 MPP 与 RGA r2 重复了
 CamIO 规则，已撤回配方试改，未采用试验包。上述 APT 模拟与主机回归使用原版媒体包。
+
+## F8 MAIN V20 显示
+
+独立 BSP `80135d4` 的 r12 只在 MAIN V20 打开 VP0 至 J5600 的 HDMI 通路。
+两份厂家固件和 V20 原理图、CON35 与底板网络表的差异见 BSP 的 docs/hardware.md。
+Linux 6.12 使用 HDPTX 和 HDMI QP 的原生 GPIO 切换。未选择 DSI 面板或 eDP 装配。
+
+- RT、standard 的 linux-dtb-rockchip 计划与构建各 32 项通过。standard 首次调用中断，
+  同输入续跑复用全部任务，重新提取及检查了产物。两份 DTB SHA-256 均为
+  `07c977d2ec2de9aa4cb8e9b5e58b0fe9cc71bd49ddf5561a7dc916693671f0ec`。
+- 在两份单包的 DTB 和内核配置上单独检查供电、路由、PHY 与驱动。要求 HDMI 时
+  拒绝 r11、关节点、错供电、错端点、错开关与缺少驱动的样本。旧软件桌面保留
+  原检查范围。RT 内核 r11 通过包级检查。留存的 standard 内核 r10 有 HDMI 支持，
+  缺少 Panfrost，未通过完整内核检查。DTB r12 与内核包版本独立，未重编内核。
+- full-yr7635 计划 241 项通过，隔离候选 full 计划 481 项通过，均选中 DTB r12。
+  RT 的 CamIO 和内核 APT 模拟选择 379 包，四个反例均拒绝。主机 169 项通过，
+  跳过 23 项可选样本。待实板核验见[桌面文档](desktop.md)。
