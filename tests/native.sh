@@ -108,6 +108,12 @@ if [[ ${1:-all} != full ]]; then
         [[ $metadata != *orangepi* && $metadata != *rk3588* && $metadata != *roboforge-cm5* ]]
         ./build.sh fixture plan "rk3576-$profile"
     done
+    loader=$(./build.sh fixture show rk3576-standard u-boot-rockchip)
+    expect "$loader" 'PV="2026.01"'
+    expect "$loader" 'U_BOOT_CONFIG="generic-rk3576_defconfig"'
+    expect "$loader" 'rkbin-rk3576'
+    [[ $loader != *rk3588* && $loader != *orangepi* ]]
+    ./build.sh fixture plan rk3576-standard u-boot-rockchip
     metadata=$(./build.sh fixture show robot-runtime)
     for item in 'RF_FEATURES="realtime ros2"' 'RF_RMW="rmw_cyclonedds_cpp"' ros-jazzy-ros-base \
                 ros-jazzy-ros2-control ros-jazzy-ros2-controllers roboforge-cm5-realtime can-utils; do

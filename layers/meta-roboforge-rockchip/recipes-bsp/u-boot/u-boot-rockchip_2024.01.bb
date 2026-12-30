@@ -1,16 +1,9 @@
 # SPDX-License-Identifier: GPL-3.0-or-later
-DESCRIPTION = "Rockchip SPL and U-Boot for ${MACHINE}"
-LICENSE = "GPL-2.0-or-later"
+require u-boot-rockchip.inc
 COMPATIBLE_MACHINE = "^rk3588$"
-inherit u-boot
-PROVIDES += "virtual/bootloader"
 
 RF_UBOOT_URI ?= "git://github.com/horizon105457/u-boot.git;protocol=https;branch=rk35xx-cm5"
-SRC_URI:prepend = "${RF_UBOOT_URI} "
-SRCREV = "${RF_UBOOT_REV}"
 SRC_URI += "file://0002-native-spll-init.patch ${RF_UBOOT_PATCHES}"
-S = "${WORKDIR}/git"
-MAINTAINER = "RoboForge Build <build@roboforge.invalid>"
 PR = "r6"
 CHANGELOG_V = "${PV}+rf${PR}+${RF_UBOOT_POLICY}"
 
@@ -41,6 +34,3 @@ do_prepare_build:prepend() {
     sed -i 's/^#define BOOT_TARGETS[[:space:]].*/#define BOOT_TARGETS "${RF_BOOT_TARGETS}"/' "$header"
     grep -Fxq '#define BOOT_TARGETS "${RF_BOOT_TARGETS}"' "$header"
 }
-
-DEPENDS += "${RF_RKBIN_PACKAGE}"
-DEBIAN_BUILD_DEPENDS .= ", ${RF_RKBIN_PACKAGE}, python3-dev:native, python3-setuptools, swig, libssl-dev:native, libssl-dev, python3-pyelftools"

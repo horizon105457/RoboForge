@@ -6,7 +6,7 @@ inherit dpkg-raw
 
 RF_RKBIN_URI ?= "git://github.com/radxa/rkbin.git;protocol=https;branch=master"
 SRC_URI = "${RF_RKBIN_URI}"
-SRCREV = "cd2b28dc2c83dccdd99266bb2c43ea525bbf6c18"
+SRCREV = "${RF_RKBIN_REV}"
 S = "${WORKDIR}/git"
 MAINTAINER = "RoboForge Build <build@roboforge.invalid>"
 PR = "r1"
