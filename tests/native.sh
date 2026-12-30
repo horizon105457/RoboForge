@@ -119,6 +119,12 @@ if [[ ${1:-all} == all ]]; then
         done
         [[ $metadata != *rockchip-gpu-firmware* && $metadata != *panthor* ]]
         ./build.sh fixture plan yr7635-gpu
+        metadata=$(./build.sh fixture show yr7635-camio)
+        for item in rk-camio-preview rkrobot-scam-source rkrobot-camera-dev; do
+            expect "$metadata" "$item"
+        done
+        [[ $metadata != *rk-camio-full* && $metadata != *rk-camio-rga* && $metadata != *isp30* ]]
+        ./build.sh fixture plan yr7635-camio
     fi
 
     # The framework resolves the product once; verify the actual BitBake values.

@@ -110,9 +110,16 @@ class CameraPackages(unittest.TestCase):
         for part in ("rk-camio", "rk-camio-preview", "rk-camio-rga", "rkrobot-scam-source", "rk-camio-csi-isp30"):
             self.assertIn(part, [dep.split()[0] for dep in deps.split(",")])
         self.assertNotIn("rkrobot-camera-dev", deps)
-        for name in ("rk-camio", "rk-camio-preview", "rk-camio-rga", "rkrobot-camera-dev",
-                     "rk-camio-csi-isp30", "librkrobot-camera-api3",
-                     "gstreamer1.0-rkrobot-unixfd", "rkrobot-scam-source"):
+        self.check_dependencies(deploy, ("rk-camio-csi-isp30",))
+
+    def test_generic_dependencies(self):
+        deploy = Path(os.environ["RF_CAMERA_DEBS"]).resolve()
+        self.check_dependencies(deploy, ("rk-camio", "rk-camio-preview", "rk-camio-rga", "rkrobot-camera-dev",
+                                         "librkrobot-camera-api3",
+                     "gstreamer1.0-rkrobot-unixfd", "rkrobot-scam-source"))
+
+    def check_dependencies(self, deploy, packages):
+        for name in packages:
             recipe = name if name in ("gstreamer1.0-rkrobot-unixfd", "rk-camio-csi-isp30") else "rk-camio"
             folder = deploy / recipe
             deb, = folder.glob(name + "_*_arm64.deb")
@@ -123,8 +130,10 @@ class CameraPackages(unittest.TestCase):
             if name == "rk-camio-csi-isp30":
                 self.assertIn("rockchip-rkaiq-runtime (>= 6.33.0)", depends)
                 self.assertIn("rockchip-rkaiq-runtime (<< 6.33.1~)", depends)
-            if name in ("rkrobot-camera-dev", "librkrobot-camera-api3"):
-                self.assertNotIn("rkaiq", depends)
+            else:
+                self.assertNotRegex(depends, "rkaiq|rk-camio-csi|rk-camio-full")
+                if name != "rk-camio-rga":
+                    self.assertNotRegex(depends, "rockchip-rga-abi|rk-camio-rga")
             if name == "rk-camio":
                 self.assertIn("gstreamer1.0-rkrobot-unixfd", depends)
                 self.assertIn("librkrobot-camera-api3", depends)

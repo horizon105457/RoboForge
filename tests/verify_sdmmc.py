@@ -862,9 +862,15 @@ def check_yr7635_packages(root, installed, metadata, config):
         require("CONFIG_ROCKCHIP_MULTI_RGA=y" in config.splitlines(), "missing RGA driver")
     if "gstreamer1.0-rockchip1" in installed:
         require({"librockchip-mpp1", "rockchip-rga-runtime"} <= set(installed), "incomplete media bridge")
-    reject = ("rkrobot-yolo", "rkrobot-llm", "roboforge-cm5-", "rk-camio", "rockchip-rk",
+    camera = {"rk-camio", "rk-camio-preview", "rkrobot-scam-source", "rkrobot-camera-dev"}
+    require(camera.intersection(installed) == camera.intersection(requested), "unexpected camera package")
+    if {"rk-camio", "rk-camio-preview"}.intersection(installed):
+        require("gstreamer1.0-rkrobot-unixfd" in installed, "missing CamIO UnixFD")
+    if "rkrobot-camera-dev" in installed:
+        require("librkrobot-camera-api3" in installed, "missing Camera API")
+    reject = ("rkrobot-yolo", "rkrobot-llm", "roboforge-cm5-", "rk-camio", "rockchip-rk", "camera-iq-",
               "rockchip-rga", "rockchip-npu", "rockchip-gpu", "librockchip-mpp", "gstreamer1.0-rockchip")
-    require(not any(p.startswith(reject) for p in set(installed) - selected - media), "unexpected accelerator or CM5 package")
+    require(not any(p.startswith(reject) for p in set(installed) - selected - media - camera), "unexpected accelerator or CM5 package")
 
 
 def check_yr7635_initrd(config, entries):

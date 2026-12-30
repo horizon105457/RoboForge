@@ -1,0 +1,11 @@
+# SPDX-License-Identifier: GPL-3.0-or-later
+# Exercise the generic packages at the published pin, without ISP or RGA ABI.
+extends: [yr7635-gpu.yml]
+layers:
+  - layers/meta-roboforge-modules
+  - layers/meta-roboforge-camera
+modules:
+  camio:
+    enabled: true
+    machine: rk3576
+    install: [rk-camio, rk-camio-preview, rkrobot-scam-source, rkrobot-camera-dev]

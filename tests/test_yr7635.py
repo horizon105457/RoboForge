@@ -128,6 +128,20 @@ class YR7635(unittest.TestCase):
         with self.assertRaises(ValueError):
             verify.check_yr7635_packages(None, packages, {}, config)
 
+    def test_generic_camera_without_isp_or_rga(self):
+        camera = {"rk-camio", "rk-camio-preview", "rkrobot-camera-dev"}
+        packages = camera | {"gstreamer1.0-rkrobot-unixfd", "librkrobot-camera-api3"}
+        info = dict(requested_packages=sorted(camera))
+        verify.check_yr7635_packages(None, packages, info, "")
+        for bad in ("rk-camio-full", "rk-camio-rga", "rk-camio-csi-isp30", "camera-iq-ov13855"):
+            with self.assertRaises(ValueError):
+                verify.check_yr7635_packages(None, packages | {bad}, info, "")
+        for missing in packages:
+            with self.assertRaises(ValueError):
+                verify.check_yr7635_packages(None, packages - {missing}, info, "")
+        with self.assertRaises(ValueError):
+            verify.check_yr7635_packages(None, packages, {}, "")
+
     def test_panfrost_without_vendor_driver(self):
         packages = {"libgl1-mesa-dri", "libegl-mesa0", "libgbm1"}
         config = "CONFIG_DRM_PANFROST=m"

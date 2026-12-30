@@ -87,3 +87,9 @@ CM5 Base、MiniCore V2 和 YR7635 同等纳入每批适用的检查。MiniCore V
 - V1 和 RT V2 通过。两块 CM5 继续使用 Panthor 和固件。YR7635 [GPU 变体](../tests/fixtures/recipes/yr7635-gpu.yml)使用 Panfrost，不安装 Panthor 固件。三板复用 Mesa DRI、EGL、GBM 和 render 组。四组 show/plan 通过，包含 YR7635 原软件配置。主机 184 项，163 项通过，21 项缺可选样本。
 - RK3576 RT 单包 6.12.69+rfr11 实际生成 panfrost.ko，modinfo 别名匹配 DTB 的 arm,mali-bifrost。MALI400、MALI_MIDGARD 和 DRM_PANTHOR 均未启用。保留 H3 配置并合入多核 RGA 导入生命周期补丁 0008。standard 本轮只验证至 r10。Noble ARM64 Mesa 25.2.8 包含 panfrost_dri.so 和 panthor_dri.so。模块别名和 DRI 文件只证明候选栈已具备加载条件。
 - GPU 节点仍关闭。启用前复核 RK806、mali-supply、双时钟、OPP 与电源域。实板需测 render 节点和离屏 EGL 渲染器，排除软件回退。GNOME 安装与显示输出独立验收。
+
+## H6 结果
+
+- [YR7635 通用 CamIO 用例](../tests/fixtures/recipes/yr7635-camio.yml)显式选择发布、预览、SCAM、Camera API 开发包。仅在这个测试配置中放开 CamIO 的机器范围。沿用已发布的 51c925e。两个 CM5 full 保留 rk-camio-full 和 ISP30。仅 MiniCore V2 选择 camera-iq-ov13855。三板 show/plan 通过，主机 186 项中 164 项通过，22 项缺可选样本。
+- 在独立快照使用相同有效配置实际构建 YR7635 的 rk-camio 0.6.7 和 UnixFD 1.24.2+r7。两平台单包通过通用依赖检查。发布、预览、SCAM 和 Camera API 不依赖 ISP30 或 RGA 插件。源包同时产出独立的 rk-camio-rga，仍要求 rockchip-rga-abi 1.3.13，YR7635 不选装它。未做整盘安装验收。
+- CamIO 独立候选 ff05da8 将 ioctl 的核心掩码置零，由 6.12 多核驱动按格式、尺寸和内存约束选择可用核心。QEMU AArch64 覆盖 YUY2、连续和分离 NV12、步长、边界、请求、慢客户端与槽位归还。未执行硬件转换或 MPP 编码。保留原有布局限制、内核版本检查和包依赖。RGA2 实际格式、跨 4 GB 地址限制、DMA-BUF 和两代硬件回归仍待验。
