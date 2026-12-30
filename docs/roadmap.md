@@ -1,6 +1,7 @@
 # Release checks
 
-Follow [H1–H10](full-hardware.md) for product selection and hardware qualification across CM5 Base, MiniCore V2 and YR7635.
+Follow [F1–F10](full-convergence.md) for the remaining Full integration work.
+See [H1–H10](full-hardware.md) for product selection and hardware qualification across CM5 Base, MiniCore V2 and YR7635.
 
 Before merging Full, validate published component revisions and package
 the selected CSI backend. Qualify the two RGA generations and enable YR7635
