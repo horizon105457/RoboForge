@@ -20,8 +20,9 @@ both NPU cores with the RK806 supply and IOMMU. DTB r11 adds MPP, two
 video encoder cores, one decoder and their IOMMUs. Both vendor firmware
 trees confirm the supply assignments. Both SoCs' CamIO and
 kernel metapackages passed separate offline APT simulations.
-With local package samples, 190 of 191 tests passed. The ROS
-camera dependency graph was skipped because its package sample was missing.
+With local package samples, 191 of 192 tests passed. The skipped ROS
+camera dependency graph passed separately using historical package metadata.
+Full uses the camera API package's existing video group rules for MPP and RGA.
 
 The [earlier development images](platform-architecture.md#full) for CM5 Base
 and YR7635 passed offline rechecks. The earlier YR7635 standard image also

@@ -5,8 +5,9 @@ See [H1–H10](full-hardware.md) for product selection and hardware qualificatio
 
 Before merging Full, validate published component revisions and package
 the selected CSI backend. Check the RGA interface and package dependencies
-offline. Review YR7635 RGA2 and its IOMMUs before building a hardware test
-image. Qualify actual conversion on each carrier, including MiniCore V2.
+offline. Keep the YR7635 DTB checks for the RK806 supplies, GPU, NPU,
+RGA2, codecs and IOMMUs. Check display and CSI wiring separately. Qualify
+rendering, inference, conversion and codecs on each carrier, including MiniCore V2.
 Follow [S1–S5](full-convergence.md#构建空间治理) before allocating image space.
 
 Track [RK3576 package and board qualification](platform-architecture.md) separately.

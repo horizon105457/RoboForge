@@ -83,7 +83,7 @@ class BoardSelection(unittest.TestCase):
             config = f"CONFIG_DRM_{driver.upper()}=m"
             modules = f"kernel/drivers/gpu/drm/{driver}/{driver}.ko:".encode()
             info = {"gpu_driver": driver}
-            for conflict in ("MALI_MIDGARD", "DRM_" + other.upper(), "MALI400"):
+            for conflict in ("MALI_MIDGARD", "MALI_BIFROST", "DRM_" + other.upper(), "MALI400"):
                 with self.assertRaisesRegex(ValueError, "conflicting GPU"):
                     verify.check_gpu_kernel(config + f"\nCONFIG_{conflict}=y", driver, modules)
             with self.assertRaisesRegex(ValueError, "GPU driver mismatch"):
@@ -98,6 +98,21 @@ class BoardSelection(unittest.TestCase):
                 with self.assertRaisesRegex(ValueError, "DRI entry"):
                     verify.check_gpu(None, packages, info, machine, config, modules)
                 inspect.assert_called_once_with(None, f"stat /usr/lib/aarch64-linux-gnu/dri/{driver}_dri.so")
+
+    def test_camio_media_access(self):
+        rules = b"""# access for video
+SUBSYSTEM=="mpp_class", KERNEL=="mpp_service", GROUP="video", MODE="0660"
+SUBSYSTEM=="misc", KERNEL=="rga", GROUP="video", MODE="0660"
+SUBSYSTEM=="dma_heap", KERNEL=="system", GROUP="video", MODE="0660"
+SUBSYSTEM=="dma_heap", KERNEL=="system-uncached", GROUP="video", MODE="0660"
+"""
+        with patch.object(verify, "inspect", return_value=rules) as read:
+            verify.check_media_access(None)
+            for bad in (b"", rules.replace(b"0660", b"0666"), rules.replace(b"video", b"root"),
+                        rules.replace(b"system-uncached", b"*"), b"\n".join(rules.splitlines()[:-1])):
+                read.return_value = bad
+                with self.assertRaisesRegex(ValueError, "media permissions"):
+                    verify.check_media_access(None)
 
     def test_camio_full_requires_matching_provider(self):
         common = {"rk-camio", "rk-camio-preview", "rk-camio-rga", "rkrobot-scam-source",

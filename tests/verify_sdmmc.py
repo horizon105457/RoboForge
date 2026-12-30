@@ -680,7 +680,7 @@ def check_access(root, installed, user, public):
 def check_gpu_kernel(config, driver, modules):
     other = "PANTHOR" if driver == "panfrost" else "PANFROST"
     require(f"CONFIG_DRM_{driver.upper()}=m" in config.splitlines(), "missing " + driver + " module")
-    require(not re.search(rf"^CONFIG_(DRM_{other}|MALI400|MALI_MIDGARD)=[ym]$", config, re.M),
+    require(not re.search(rf"^CONFIG_(DRM_{other}|MALI400|MALI_MIDGARD|MALI_BIFROST)=[ym]$", config, re.M),
             "conflicting GPU drivers")
     require(re.search(rf"^\S*/{driver}\.ko(?:\.(?:xz|gz|zst))?:", modules.decode(), re.M), "GPU module index")
 
@@ -868,6 +868,16 @@ def check_board_metadata(info, machine, mux, profile):
     if (machine == YR7635 and info) or expected.keys() & info.keys():
         for key, value in expected.items():
             require(key in info and info[key] == value, "delivery mismatch: " + key)
+
+
+def check_media_access(root):
+    rules = inspect(root, "cat /usr/lib/udev/rules.d/70-rkrobot-media.rules")
+    active = {line.strip() for line in rules.splitlines() if line.strip() and not line.lstrip().startswith(b"#")}
+    devices = (("mpp_class", "mpp_service"), ("misc", "rga"),
+               ("dma_heap", "system"), ("dma_heap", "system-uncached"))
+    expected = {f'SUBSYSTEM=="{sub}", KERNEL=="{name}", GROUP="video", MODE="0660"'.encode()
+                for sub, name in devices}
+    require(active == expected, "unexpected CamIO media permissions")
 
 
 def check_camio_full(installed, machine):
@@ -1128,6 +1138,8 @@ def main():
         check_product(root, installed, metadata, args.desktop, profile)
         check_gpu(root, installed, metadata, machine, config_text, modules)
         check_camio_full(installed, machine)
+        if "rk-camio-full" in installed:
+            check_media_access(root)
         check_cpu_policy(root, installed, config_text, menu, machine)
         check_module_configs(root, installed, metadata.get("module_configs", {}), args.require_config)
         check_station(root, installed, info or {})
