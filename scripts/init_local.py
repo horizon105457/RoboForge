@@ -119,20 +119,15 @@ def initialize(args, root, home):
         # A new private recipe must not inherit the public development password.
         password = secrets.token_urlsafe(18)
 
-    if args.board is not None:
-        if (not re.fullmatch(r"[a-z0-9][a-z0-9-]*", args.board)
-                or not (root / "config/boards" / (args.board + ".yml")).is_file()):
-            raise ValueError("unknown board")
-        if args.product == "full-yr7635" and args.board != "yr7635-main-v20":
-            raise ValueError("full-yr7635 selects yr7635-main-v20")
-        if args.product == "full" and args.board == "yr7635-main-v20":
-            raise ValueError("use full-yr7635 for this board")
+    from scripts import product as products
+    products.name(args.product)
     product = root / "config/products" / (args.product + ".yml")
     recipe = root / f"config/recipes/local-{name}.yml"
     site = root / "local" / name
     client = home / ".roboforge" / name
     if not product.is_file() or product.is_symlink():
         raise ValueError("missing product")
+    _, _, _, lines, _ = products.configure(product, args.board)
     if client.resolve().is_relative_to(root.resolve()):
         raise ValueError("client configuration must stay outside the workspace")
     for path in (root / "config", recipe.parent, site.parent, client.parent):
@@ -179,7 +174,7 @@ def initialize(args, root, home):
         "config_file": f"local/{name}/network.yaml"}}}
     overlay = {"extends": [f"../products/{product.name}"], "system": system,
                "user": account, "ssh": ssh}
-    if args.product in ("full", "full-yr7635"):
+    if "require conf/features/docker.inc" in lines:
         overlay["features"] = {"docker": {"user_access": False}}
     if args.board:
         overlay["board"] = args.board
@@ -190,7 +185,7 @@ def initialize(args, root, home):
 
 def main():
     parser = Parser(prog="./build.sh init-local", description=__doc__, allow_abbrev=False)
-    parser.add_argument("product", choices=("minimal", "full", "full-yr7635"))
+    parser.add_argument("product")
     parser.add_argument("name")
     parser.add_argument("--board", help="select a registered BSP for this device")
     parser.add_argument("--hostname")

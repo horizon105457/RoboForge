@@ -2,6 +2,10 @@
 
 ## ARM64 platform work
 
+[H1](full-hardware.md) adds temporary board selection and stable delivery labels.
+Native show and plan passed for minimal on all three boards and for both CM5
+Full configurations. RK3576 still uses full-yr7635 during qualification.
+
 [RK3576](platform-architecture.md) has standard and RT kernel package checks.
 The local [YR7635 MAIN V20](platform-architecture.md#y4) standard Wic passed
 offline disk checks and an isolated kernel update rehearsal. The generic

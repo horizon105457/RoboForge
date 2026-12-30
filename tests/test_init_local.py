@@ -31,13 +31,18 @@ class LocalIdentityTest(unittest.TestCase):
         self.script.parent.mkdir(parents=True)
         shutil.copyfile(init_local.__file__, self.script)
         (self.root / "config/products").mkdir(parents=True)
+        for name in ("boards", "overlays", "default.yml", "modules.yml"):
+            (self.root / "config" / name).symlink_to(product.ROOT / "config" / name)
+        for name in ("boards.py", "modules.py", "product.py"):
+            shutil.copyfile(product.ROOT / "scripts" / name, self.script.parent / name)
+        (self.root / "layers").symlink_to(product.ROOT / "layers")
         (self.root / "config/network").mkdir()
         shutil.copyfile(product.ROOT / "config/network/recovery.yaml", self.root / "config/network/recovery.yaml")
         shutil.copyfile(product.ROOT / "config/products/minimal.yml", self.root / "config/products/minimal.yml")
 
     def invoke(self, *options, success=True, home=None, product_name="minimal"):
         result = subprocess.run(
-            [sys.executable, "-B", self.script, product_name, "board", *options],
+            [sys.executable, "-B", "-m", "scripts.init_local", product_name, "board", *options],
             cwd=self.root, env={**os.environ, "HOME": str(home or self.home)},
             stdin=subprocess.DEVNULL, capture_output=True)
         self.assertEqual(result.returncode == 0, success, result.stderr)
@@ -366,14 +371,29 @@ class LocalIdentityTest(unittest.TestCase):
         self.assertFalse(self.recipe.exists())
         self.assertFalse(self.client.exists())
 
+    def test_renamed_development_recipe(self):
+        shutil.copyfile(product.ROOT / "config/products/full.yml", self.root / "config/products/lab.yml")
+        self.invoke("--board", "RK3588s-opiCM5-base", product_name="lab")
+        self.assertFalse(yaml.safe_load(self.recipe.read_text())["features"]["docker"]["user_access"])
+
+    def test_wrong_native_board_rejected(self):
+        images = self.prepare_deploy()
+        job = self.root / "build/product.yml"
+        job.write_text(yaml.safe_dump({"local_conf_header": {"zz_rf_product":
+                       'RF_PRODUCT_BOARD = "RK3576-yr7635"'}}))
+        self.export("full", success=False)
+        meta = images / "roboforge.json"
+        info = json.loads(meta.read_text())
+        info["board"] = "RK3576-yr7635"
+        meta.write_text(json.dumps(info))
+        self.export("full", success=False)
+        self.assertFalse(list(self.output.iterdir()))
+
     def test_local_yr7635_full(self):
-        for name in ("boards", "overlays"):
-            (self.root / "config" / name).symlink_to(product.ROOT / "config" / name)
         for name in ("full", "full-yr7635"):
             path = f"config/products/{name}.yml"
             shutil.copyfile(product.ROOT / path, self.root / path)
         self.invoke("--board", "yr7635-main-v20", product_name="full", success=False)
-        self.invoke("--board", "orangepi-cm5-base", product_name="full-yr7635", success=False)
         self.assertFalse(self.site.exists())
         self.invoke(product_name="full-yr7635")
         base, meta = resolve(self.recipe)
@@ -382,8 +402,6 @@ class LocalIdentityTest(unittest.TestCase):
 
     def test_local_stable_identity_and_delivery(self):
         board = "orangepi-cm5-minicore-v2"
-        for name in ("boards", "overlays"):
-            (self.root / "config" / name).symlink_to(product.ROOT / "config" / name)
         shutil.copyfile(product.ROOT / "config/products/full.yml", self.root / "config/products/full.yml")
         self.invoke("--board", "../invalid", product_name="full", success=False)
         self.assertFalse(self.client.exists())

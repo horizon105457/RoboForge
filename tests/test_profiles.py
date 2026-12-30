@@ -57,22 +57,22 @@ class Profiles(unittest.TestCase):
     def test_shared_inventory_and_identity(self):
         packages = set("sshd-regen-keys network-manager avahi-daemon libnss-mdns proxy-manager "
                        "nm-network-access sudo expand-on-first-boot".split())
-        info = dict(ssh_host_mode="firstboot", ssh_login_mode="build", ssh_password=True, bmap_sha256="test")
+        info = dict(modules=["nm-network-access", "proxy-manager"], ssh_host_mode="firstboot", ssh_login_mode="build", ssh_password=True, bmap_sha256="test")
         files = {"cat /etc/machine-id": b"uninitialized"}
         with patch.object(verify, "inspect", side_effect=lambda _, key: files.get(key, b"")):
-            verify.check_product(None, packages, "minimal", info, "none", "rt")
-            verify.check_product(None, {"sshd-regen-keys"}, "local-site", info, "cli", "standard")
+            verify.check_product(None, packages, info, "none", "rt")
+            verify.check_product(None, {"sshd-regen-keys"}, dict(info, modules=[]), "cli", "standard")
             for bad in (packages - {"sudo"}, packages | {"rkrobot-yolo-model"}, packages | {"ros-jazzy-foo"}):
                 with self.assertRaises(ValueError):
-                    verify.check_product(None, bad, "minimal", info, "none", "rt")
+                    verify.check_product(None, bad, info, "none", "rt")
             for change in ({"ssh_password": False}, {"ssh_host_mode": "build"}, {"ssh_host_mode": "provisioned"}):
                 with self.assertRaises(ValueError):
-                    verify.check_product(None, packages, "minimal", {**info, **change}, "none", "rt")
+                    verify.check_product(None, packages, {**info, **change}, "none", "rt")
             with self.assertRaises(ValueError):
-                verify.check_product(None, packages, "full", info, "gnome", "rt")
+                verify.check_product(None, packages, info, "gnome", "rt")
             files["cat /etc/machine-id"] = b"1" * 32
             with self.assertRaises(ValueError):
-                verify.check_product(None, packages, "minimal", info, "none", "rt")
+                verify.check_product(None, packages, info, "none", "rt")
 
     def test_full_inventory_by_platform(self):
         common = set("""sshd-regen-keys network-manager avahi-daemon libnss-mdns proxy-manager
@@ -83,19 +83,24 @@ class Profiles(unittest.TestCase):
         cm5 = set("""roboforge-cm5-realtime rockchip-gpu-firmware rk-camio-full rkrobot-yolo
             rkrobot-llm rockchip-rknn-lite2 gstreamer1.0-rockchip1""".split())
 
+        modules = ["nm-network-access", "proxy-manager", "telemetry-agent"]
+        software = dict(modules=modules, ssh_host_mode="firstboot", ssh_login_mode="build",
+                        ssh_password=True, bmap_sha256="test")
+        accelerated = dict(software, modules=modules + ["camio"])
+
         def inspect(_, key):
             if key == "cat /etc/machine-id":
                 return b"uninitialized"
             return b"Type: symlink" if key.endswith(("/docker.service", "/containerd.service")) else b""
 
         with patch.object(verify, "inspect", side_effect=inspect), patch.object(verify, "check_development_policy"):
-            verify.check_product(None, common, "full-yr7635", {}, "gnome", "rt")
-            verify.check_product(None, common | cm5, "full", {}, "gnome", "rt")
+            verify.check_product(None, common, software, "gnome", "rt")
+            verify.check_product(None, common | cm5, accelerated, "gnome", "rt")
             for invalid in (common - {"gnome-shell"}, common - {"dronecan-tool"}, *(common | {p} for p in cm5)):
                 with self.assertRaises(ValueError):
-                    verify.check_product(None, invalid, "full-yr7635", {}, "gnome", "rt")
+                    verify.check_product(None, invalid, software, "gnome", "rt")
             with self.assertRaises(ValueError):
-                verify.check_product(None, common, "full", {}, "gnome", "rt")
+                verify.check_product(None, common, accelerated, "gnome", "rt")
 
     def test_hardware_sources_keep_image_selection(self):
         config = self.config("full")
@@ -488,6 +493,9 @@ class Profiles(unittest.TestCase):
             (images / "roboforge.json").write_text("{}")
             scripts = root / "scripts"
             scripts.mkdir()
+            reject("missing or unsafe job")
+            (work / "product.yml").touch()
+            (scripts / "product.py").write_text("pass")
             exporter = scripts / "delivery.py"
             exporter.write_text("raise SystemExit('export failed')")
             reject("export failed")

@@ -7,14 +7,14 @@ root=$(pwd -P)
 usage() {
     cat <<'EOF'
 Usage: ./build.sh test [--require TEST]
-       ./build.sh prepare PRODUCT [--refresh [MODULE] [--check]]
+       ./build.sh prepare PRODUCT [--board BOARD] [--refresh [MODULE] [--check]]
        ./build.sh init-local PRODUCT NAME [options]
        ./build.sh fixture {prepare|show|plan} NAME [RECIPE]
-       ./build.sh verify IMAGE.wic [--product minimal|full|full-yr7635] [--uboot-deb UBOOT.deb] [--robot USER] [--network] [--mdns HOSTNAME] [--vision|--inference] [--require PACKAGE ...] [--require-config MODULE ...]
-       ./build.sh parse [PRODUCT]
-       ./build.sh finish PRODUCT
-       ./build.sh {show|plan} [PRODUCT [RECIPE]]
-       ./build.sh build [PRODUCT [RECIPE]] [--offline]
+       ./build.sh verify IMAGE.wic [--product NAME] [--board BOARD] [--uboot-deb UBOOT.deb] [--robot USER] [--network] [--mdns HOSTNAME] [--vision|--inference] [--require PACKAGE ...] [--require-config MODULE ...]
+       ./build.sh parse [PRODUCT] [--board BOARD]
+       ./build.sh finish PRODUCT [--board BOARD]
+       ./build.sh {show|plan} [PRODUCT [--board BOARD] [RECIPE]]
+       ./build.sh build [PRODUCT [--board BOARD] [RECIPE]] [--offline]
   test     Run offline host tests without Docker
   verify   Check a Wic image offline (extended checks execute trusted ARM64 code)
   parse    Parse the native BitBake metadata without building packages
@@ -23,7 +23,8 @@ Usage: ./build.sh test [--require TEST]
   prepare  Fill missing managed inputs (--refresh queries upstream, --check previews only)
   build    Prepare missing inputs and build (--offline forbids managed module downloads)
   finish   Complete pending native tasks after successful Wic creation
-PRODUCT: minimal (default), full or full-yr7635. Site recipes use local-NAME.
+PRODUCT: config/products/NAME.yml (default minimal) or a local-NAME site recipe.
+--board temporarily overrides the inherited board without renaming the product.
 init-local --help describes private login and host identity provisioning.
 fixture is for metadata regression tests only.
 EOF
@@ -39,7 +40,7 @@ case ${1:-help} in
         mkdir -p cache
         exec 9<cache
         flock -n 9 || fail 'another build owns this workspace'
-        exec python3 -B scripts/init_local.py "$@" ;;
+        exec python3 -B -m scripts.init_local "$@" ;;
     fixture)
         shift
         [[ ${1:-} == show || ${1:-} == plan || ${1:-} == prepare ]] || fail 'expected fixture prepare, show or plan'
@@ -47,7 +48,7 @@ case ${1:-help} in
         action=$1 ;;
     verify)
         shift
-        exec python3 -B tests/verify_sdmmc.py "$@" ;;
+        PYTHONPATH="$root" exec python3 -B tests/verify_sdmmc.py "$@" ;;
     test)
         if [[ $# == 3 && $2 == --require ]]; then
             PYTHONPATH="$root:$root/tests" exec python3 -B -c '
@@ -64,11 +65,29 @@ sys.exit(0 if result.wasSuccessful() else 1)
         bash -n build.sh
         bash -n scripts/inside.sh
         PYTHONPATH="$root" exec python3 -B -m unittest discover -s tests -v ;;
-    finish) (( $# == 2 )) || fail 'finish requires one product'; action=finish ;;
+    finish) action=finish ;;
     prepare) (( $# >= 2 )) || fail "product required"; action=$1 ;;
     parse|show|plan|build) action=$1 ;;
     *) usage >&2; exit 2 ;;
 esac
+board=
+args=()
+while (( $# )); do
+    if [[ $1 == --board ]]; then
+        ! $fixture || fail 'fixture boards are fixed'
+        [[ -z $board && ${2:-} =~ ^[A-Za-z0-9][A-Za-z0-9-]*$ ]] || fail 'expected one --board BOARD'
+        board=$2
+        shift 2
+    else
+        args+=("$1")
+        shift
+    fi
+done
+set -- "${args[@]}"
+if [[ $action == finish || $action == prepare ]]; then
+    (( $# >= 2 )) || fail 'product required'
+    [[ $action != finish || $# == 2 ]] || fail 'finish requires one product'
+fi
 recipe=
 if [[ $action == build && ${!#} == --offline ]]; then
     set -- "${@:1:$#-1}"
@@ -101,14 +120,13 @@ if $fixture; then
     product="fixture-$product"
 else
     case $product in
-        minimal|full|full-yr7635) config="config/products/$product.yml" ;;
         local-?*)
             config="config/recipes/$product.yml"
             if [[ -f config/products/$product.yml ]]; then
                 [[ ! -e $config ]] || fail "ambiguous product: $product"
                 config="config/products/$product.yml"
             fi ;;
-        *) fail "unknown product: $product" ;;
+        *) config="config/products/$product.yml" ;;
     esac
 fi
 [[ -f $config && ! -L $config ]] || fail "unknown product: $product"
@@ -177,7 +195,9 @@ if [[ $action == build || $action == finish ]]; then
            $(cat build/.roboforge-workspace) == "build $product " ]] || fail 'no matching full image job'
         $pending && [[ ${#images[@]} == 1 ]] || fail 'expected one unexported Wic'
         if [[ -s ${images[0]%/*}/roboforge.json ]]; then
-            # Native deploy finished. Retry only the host export.
+            # Retry only the host export. Refuse mismatched board or saved inputs.
+            [[ -f build/product.yml && ! -L build/product.yml ]] || fail 'missing or unsafe job configuration'
+            python3 -B -m scripts.product "$config" build/product.yml finish "" "$board" >/dev/null
             python3 -B scripts/delivery.py "$product"
             stat -c '%d:%i:%s:%z' -- "${images[0]}" > "$receipt"
             exit 0
@@ -194,6 +214,7 @@ if [[ $action == build ]]; then
         if [[ $(cat build/.roboforge-workspace) != "$action $product "* ]]; then
             fail 'use a separate checkout or move build/ aside before switching products'
         fi
+        [[ -f build/product.yml && ! -L build/product.yml ]] || fail 'missing or unsafe job configuration'
     fi
 fi
 gid=$(id -g)
@@ -226,19 +247,20 @@ done
 export identity
 if [[ $action == prepare ]]; then
     shift 2
+    if [[ -n $board ]]; then set -- --board "$board" "$@"; fi
     exec python3 -B -m scripts.modules "$config" "$@"
 fi
 if [[ $config == config/recipes/* || $config == config/products/* || $config == tests/fixtures/recipes/* ]]; then
     overlay=cache/query.yml
     mode=$action
-    if $offline; then mode=local; fi
+    if $offline; then mode=offline; fi
     if [[ $action == finish ]]; then
         overlay=build/product.yml
         [[ -f $overlay && ! -L $overlay ]] || fail 'missing or unsafe job configuration'
     fi
     builder=
     if [[ $action == build && -z $recipe ]]; then builder=$image; fi
-    base=$(python3 -B -m scripts.product "$config" "$overlay" "$mode" "$builder")
+    base=$(python3 -B -m scripts.product "$config" "$overlay" "$mode" "$builder" "$board")
     if [[ $action == build ]]; then overlay=build/product.yml; fi
     config="$base:/work/$overlay"
 fi

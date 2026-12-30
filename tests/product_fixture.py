@@ -24,7 +24,7 @@ def offline_inputs(selected):
 def fixture_modules(path):
     data = modules.requirements(path)
     selected = modules.select(data)
-    board = product.read(product.ROOT / "config/boards" / (product.name(data["board"]) + ".yml"))
+    board = product.read(product.ROOT / "config/boards" / (product.board_key(data["board"]) + ".yml"))
     return selected, offline_inputs(selected), modules.installation(selected, board)
 
 

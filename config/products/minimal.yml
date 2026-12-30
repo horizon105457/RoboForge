@@ -1,5 +1,5 @@
 # SPDX-License-Identifier: GPL-3.0-or-later
-board: orangepi-cm5-base
+board: RK3588s-opiCM5-base
 build: {target: image}
 kernel: {preemption: rt}
 system:

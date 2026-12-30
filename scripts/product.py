@@ -12,6 +12,8 @@ from pathlib import Path
 
 import yaml
 
+from scripts.boards import board_key, public_id
+
 ROOT = Path(__file__).resolve().parents[1]
 
 
@@ -315,15 +317,15 @@ def provider(pn, spec, entry):
         yield f'ISAR_CROSS_COMPILE:pn-{pn} = "0"'
 
 
-def configure(path):
+def configure(path, board=None):
     """Resolve the platform and packages without fetching managed inputs."""
     from scripts import modules
     data = modules.requirements(path)
     fields(data, ("board", "build", "kernel", "uboot", "hardware", "system", "features",
                   "user", "ssh", "layers", "modules", "packages", "native"), "product")
-    board = name(data["board"])
+    board = name(board_key(data["board"] if board is None else board))
     source = ROOT / "config/boards" / (board + ".yml")
-    if not source.is_file():
+    if not source.is_file() or source.is_symlink():
         raise ValueError(f"unknown board: {board}")
     platform = read(source)
     build, kernel, system = data["build"], data.get("kernel", {}), data["system"]
@@ -350,6 +352,7 @@ def configure(path):
     if len(hostname) > 63 or hostname.endswith("-"):
         raise ValueError("invalid hostname")
     lines = [
+        f'RF_PRODUCT_BOARD = "{public_id(board)}"',
         f'RF_HOSTNAME = "{hostname}"',
         f'IMAGE_FSTYPES = "{"wic" if disk else "tar"}"',
     ]
@@ -368,10 +371,6 @@ def configure(path):
         lines.extend([f'RF_KERNEL_SERIES = "{kernel["series"]}"',
                       f'RF_KERNEL_PROFILE = "{kernel["preemption"]}"'])
     lines.extend(system_options(system, data["user"], data["ssh"], disk, extra_layers))
-    if disk:
-        # Distinguish products, keeping the identifier stable across rebuilds.
-        partuuid = uuid.uuid5(uuid.NAMESPACE_URL, f"roboforge/{board}/{path.stem}")
-        lines.extend(['RF_SPLIT_BOOT = "1"', f'RF_ROOT_PARTUUID = "{partuuid}"'])
     for key, var in (("tasks", "BB_NUMBER_THREADS"), ("jobs", "PARALLEL_MAKE")):
         number = build[key]
         if number != "auto":
@@ -435,6 +434,11 @@ def configure(path):
     lines.append(f'RF_FEATURES = "{" ".join(active)}"')
 
     selected = modules.select(data)
+    if disk:
+        # Stable across renames and credentials. Never hash private input files.
+        layout = [board, kernel, active, sorted(selected)]
+        partuuid = uuid.uuid5(uuid.NAMESPACE_URL, "roboforge/" + json.dumps(layout, sort_keys=True))
+        lines.extend(['RF_SPLIT_BOOT = "1"', f'RF_ROOT_PARTUUID = "{partuuid}"'])
     compatible = {board, platform.get("soc_family"), platform.get("soc"), platform.get("som")}
     for pn, spec in selected.items():
         if "machine" in spec and compatible.isdisjoint(spec["machine"]):
@@ -499,9 +503,13 @@ def configure(path):
     return selected, platform["kas"], output, lines, provider_index
 
 
-def resolve(path, pins=None, action="local"):
+def resolve(path, pins=None, action="local", board=None, existing=None):
     from scripts import modules
-    selected, base, output, lines, provider_index = configure(path)
+    selected, base, output, lines, provider_index = configure(path, board)
+    if existing:
+        saved = load_yaml(existing)["local_conf_header"]["zz_rf_product"]
+        if lines[0] not in saved.splitlines():
+            raise ValueError("board changed or unknown, preserve build/ before switching boards")
     if pins is None:
         pins = modules.inputs(selected, action)
     else:
@@ -535,7 +543,7 @@ def provenance(builder, header, base=None):
         return subprocess.check_output(["git", "-C", ROOT, *args], text=True).strip()
 
     # Explicit list: never hash the whole recipe, site files or network settings.
-    keys = {"RF_FEATURES", "RF_FEATURE_DESKTOP_MODE", "RF_FEATURE_ROS2_DISTRIBUTION",
+    keys = {"RF_PRODUCT_BOARD", "RF_ROOT_PARTUUID", "RF_FEATURES", "RF_FEATURE_DESKTOP_MODE", "RF_FEATURE_ROS2_DISTRIBUTION",
             "RF_KERNEL_PROFILE", "RF_KERNEL_SERIES", "RF_UBOOT_POLICY", "RF_SSH_HOST_MODE",
             "RF_SSH_LOGIN_MODE", "RF_SSH_PASSWORD", "RF_SUDO", "IMAGE_INSTALL:append",
             "IMAGE_PREINSTALL:append", "MACHINE"}
@@ -556,19 +564,19 @@ def provenance(builder, header, base=None):
     return origin
 
 
-def render(path, output, previous=None, action="local", builder=None):
+def render(path, output, previous=None, action="local", builder=None, board=None, existing=None):
     pins = None
     if previous:
         saved = load_yaml(previous)
         pins = module_inputs(saved)
-    base, overlay = resolve(path, pins, action)
+    base, overlay = resolve(path, pins, action, board, existing)
     headers = overlay["local_conf_header"]
     if previous:
         if "rf_job" in saved["local_conf_header"]:
             headers["rf_job"] = saved["local_conf_header"]["rf_job"]
     elif builder:
         header = headers["zz_rf_product"]
-        if re.search(r'^RF_PASSWORD_RECIPE = "/work/config/(products/minimal|overlays/robot)\.yml"|'
+        if re.search(r'^RF_PASSWORD_RECIPE = "/work/config/(products|overlays)/|'
                      r'^RF_NM_NETWORK_ACCESS_CONFIG = "/work/config/network/example.yaml"', header, re.M):
             print("Public development credentials inherited. Isolate the network and replace them "
                   "before deployment.", file=sys.stderr)
@@ -584,7 +592,10 @@ if __name__ == "__main__":
     try:
         path, output = map(Path, sys.argv[1:3])
         action = sys.argv[3]
+        existing = Path("build/product.yml")
         print(render(path, output, output if action == "finish" else None,
-                     "prepare" if action == "build" else "local", sys.argv[4] if len(sys.argv) > 4 else None))
+                     "prepare" if action == "build" else "local", sys.argv[4] if len(sys.argv) > 4 else None,
+                     (sys.argv[5] or None) if len(sys.argv) > 5 else None,
+                     existing if action in ("build", "offline") and existing.exists() else None))
     except (ValueError, OSError, yaml.YAMLError, TypeError, KeyError, AttributeError, subprocess.CalledProcessError) as exc:
         sys.exit(f"RoboForge product: {exc}")

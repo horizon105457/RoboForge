@@ -22,7 +22,24 @@ It shares the [development environment](config/overlays/full-common.yml)
 including GNOME, ROS 2, Docker and software media. It uses shared CPUs with
 PREEMPT_RT. Both full images passed [local offline checks](docs/platform-architecture.md#full).
 Board boot, display, physical networking and acceleration still need hardware tests.
-Use `full-yr7635` as the product name in the launcher.
+Use `full-yr7635` during bring-up. [H1–H10](docs/full-hardware.md) tracks
+the remaining hardware requirements for `full` on RK3576.
+
+### Board selection
+
+```sh
+./build.sh show full --board RK3588s-opiCM5-base
+./build.sh plan full --board RK3588s-opiCM5-minicoreV2
+./build.sh show minimal --board RK3576-yr7635
+```
+
+`--board` replaces only the inherited board for one invocation. Repeat it
+when resuming an overridden job. Lowercase spellings and existing MACHINE
+names work too. The product name is the delivery label. For example, either
+CM5 selection builds into `output/full-<UTC>/`. Check `RF_PRODUCT_BOARD`,
+`MACHINE` and `DTB_FILES` before building. Preserve an existing `build/`
+outside the workspace before switching boards. H1 changes the generated root
+PARTUUID once. Renaming the same recipe now preserves that ID.
 
 Keep device-specific recipes in Git-ignored `config/recipes/local-NAME.yml`.
 They can extend a shared product and add their own applications.
@@ -45,7 +62,7 @@ The [validation status](docs/status.md) distinguishes local checks from public b
 Select a [carrier](docs/rockchip.md#selection-and-ownership) before building.
 Existing site recipes inheriting a product also inherit the new CM5 Base default.
 For MiniCore, [prepare the optional BSP layer](docs/cloud-sources.md#optional-bsp-layer)
-and set `board: orangepi-cm5-minicore-v2` in a site recipe.
+and set `board: RK3588s-opiCM5-minicoreV2` in a site recipe.
 Do not cross-flash carrier images. Board testing is pending.
 
 Both CM5 products fetch DDR and BL31 firmware. Review and accept the

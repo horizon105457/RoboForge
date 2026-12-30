@@ -357,13 +357,14 @@ def report(name, label, entry):
 def main():
     parser = argparse.ArgumentParser()
     parser.add_argument("path", type=Path)
+    parser.add_argument("--board")
     parser.add_argument("--refresh", nargs="?", const="", metavar="MODULE")
     parser.add_argument("--check", action="store_true", help="preview upstream choices without downloading")
     args = parser.parse_args()
     if args.check and args.refresh is None:
         parser.error("--check requires --refresh")
     # Run the same platform checks as show/plan before contacting an upstream.
-    selected, *_ = product.configure(args.path)
+    selected, *_ = product.configure(args.path, args.board)
     module = args.refresh
     if module and module not in selected:
         raise ValueError(f"inactive or unknown module: {module}")

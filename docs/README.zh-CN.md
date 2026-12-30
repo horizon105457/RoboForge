@@ -23,8 +23,15 @@ YR7635 MAIN V20 采用 RK3576，产品名为 [full-yr7635](../config/products/fu
 显示、网络硬件和加速能力见[验收范围](platform-architecture.md#full)。
 `cm5-robot` 是 Orange Pi CM5 的测试配方，`robot.yml` 是软件叠加层。
 
+**临时选择板型**　使用 `./build.sh show full --board RK3588s-opiCM5-base`、
+`./build.sh plan full --board RK3588s-opiCM5-minicoreV2` 或
+`./build.sh show minimal --board RK3576-yr7635`。板名也可写成全小写或原 MACHINE。
+`--board` 只在本次调用覆盖继承后的 board，产物仍以配方名标识。切板须先移存已有 build/。
+恢复任务时重复原参数。H1 调整了根分区 PARTUUID 的生成方式，首次升级会改变标识，之后仅改配方名不再改变标识。
+RK3576 暂用 `full-yr7635`，统一 Full 的硬件前提见[分批方案](full-hardware.md)。
+
 **板型迁移**　`minimal` 和 `full` 默认使用 CM5 Base。已有 MiniCore 站点配方若仅继承产品，需显式添加
-`board: orangepi-cm5-minicore-v2`。该板默认选择 I2C5 IMU，设置 `hardware: {imu: false}`
+`board: RK3588s-opiCM5-minicoreV2`。该板默认选择 I2C5 IMU，设置 `hardware: {imu: false}`
 可切换到 UART1。首次选择 MiniCore 需[准备私有 BSP 层](cloud-sources.md#optional-bsp-layer)。用 `./build.sh show local-NAME` 核对 MACHINE、DTB_FILES 和 KERNEL_NAME。
 更换底板也会改变系统分区 PARTUUID。两种底板的 Wic 不可混刷，详见[硬件适配](rockchip.md)。
 

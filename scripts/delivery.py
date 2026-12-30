@@ -10,6 +10,9 @@ import subprocess
 import sys
 import tempfile
 
+import yaml
+
+from boards import PUBLIC, board_key
 from init_local import fingerprint, public_key, run, ssh_config
 
 
@@ -92,13 +95,23 @@ def copy(source, target):
 
 def publish(product, deploy, output):
     images = list(deploy.glob("images/*/*.wic"))
-    if not images and product.startswith("local-") and not list(deploy.glob("images/*/roboforge.json")):
-        return None  # Local kernel, bootloader or tar target.
+    job = deploy.parents[1] / "product.yml"
+    if job.is_symlink():
+        raise ValueError("unsafe job configuration")
+    header = yaml.safe_load(job.read_text())["local_conf_header"]["zz_rf_product"].splitlines() if job.exists() else []
+    if 'IMAGE_FSTYPES = "tar"' in header:
+        if images:
+            raise ValueError("unexpected Wic for non-disk job")
+        return None
     if len(images) != 1:
         raise ValueError("expected exactly one completed Wic")
     image = images[0]
     info = json.loads((image.parent / "roboforge.json").read_text())
     machine = image.parent.name
+    if header and f'RF_PRODUCT_BOARD = "{info.get("board")}"' not in header:
+        raise ValueError("job and native board disagree")
+    if info.get("board") in PUBLIC.values() and board_key(info["board"]) != machine:
+        raise ValueError("board and native machine disagree")
     if info["machine"] != machine or info["image"] != image.stem:
         raise ValueError("image and native metadata disagree")
     if "bmap_sha256" in info and digest(image.with_suffix(".wic.bmap")) != info["bmap_sha256"]:

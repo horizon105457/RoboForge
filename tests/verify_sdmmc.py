@@ -13,6 +13,8 @@ import uuid
 import xml.etree.ElementTree as ET
 from pathlib import Path
 
+from scripts.boards import PUBLIC, board_key
+
 
 def require(ok, detail):
     if not ok:
@@ -89,8 +91,6 @@ def extract(file, part, path):
 
 
 CM5 = dict(soc_family="rk3588", soc="rk3588s", som="orangepi-cm5", model_platform="rk3588")
-FULL_PRODUCTS = ("full", "full-yr7635")
-SHARED_PRODUCTS = ("minimal", *FULL_PRODUCTS)
 YR7635 = "yr7635-main-v20"
 YR_CORE = dict(soc_family="rk3576", soc="rk3576", som="yr7635-core", model_platform=None)
 BOARD_TREES = {
@@ -730,7 +730,12 @@ def check_kernel(rel, config, expected, family):
     return profile
 
 
-def check_product(root, installed, product, info, desktop, profile):
+def check_no_autostart(root, name):
+    require(not inspect(root, f"stat /etc/systemd/system/multi-user.target.wants/{name}.service"),
+            "unexpected autostart: " + name)
+
+
+def check_product(root, installed, info, desktop, profile):
     require(inspect(root, "cat /etc/machine-id").strip() == b"uninitialized"
             and not inspect(root, "stat /var/lib/dbus/machine-id"), "preconfigured machine identity")
     if info.get("ssh_host_mode"):
@@ -739,15 +744,39 @@ def check_product(root, installed, product, info, desktop, profile):
         if "bmap_sha256" not in info:
             modes.add("build")  # Legacy delivery only.
         require(info["ssh_host_mode"] in modes, "unknown SSH host policy")
-    if product not in SHARED_PRODUCTS:
+    # New deliveries declare the resolved package set, including site selections.
+    requested = info.get("requested_packages")
+    if requested is not None:
+        require(isinstance(requested, list) and requested and all(isinstance(p, str) for p in requested),
+                "invalid package requirements")
+        missing = set(requested) - set(installed)
+        require(not missing, f"missing product packages: {sorted(missing)}")
+        for package in ("rkrobot-yolo-model", "rkrobot-llm-model", "telemetry-receiver",
+                        "rk-camio-full", "rockchip-rknn-lite2", "roboforge-cm5-realtime",
+                        "rockchip-gpu-firmware", "gstreamer1.0-rockchip1", "rkrobot-yolo", "rkrobot-llm"):
+            require(package not in installed or package in requested, "unexpected package: " + package)
+        if "docker.io" in requested:
+            check_development_policy(root, installed)
+            for unit in ("docker", "containerd"):
+                path = f"/etc/systemd/system/multi-user.target.wants/{unit}.service"
+                require((b"Type: symlink" in inspect(root, "stat " + path)) == info["docker_autostart"],
+                        "autostart mismatch: " + unit)
+        if not info.get("foxglove_service"):
+            check_no_autostart(root, "foxglove-bridge")
+        for service in ("rkrobot-yolo", "rkrobot-llm"):
+            check_no_autostart(root, service)
         return
-    full = product in FULL_PRODUCTS
+
+    # Before H1, the shared snapshots used generated login keys and fixed module sets.
+    modules = set(info.get("modules", {}))
+    if not {"nm-network-access", "proxy-manager"} <= modules or info.get("ssh_login_mode") != "build":
+        return
+    full = "telemetry-agent" in modules
+    accelerated = "camio" in modules
     require(profile == "rt" and desktop == ("gnome" if full else "none"), "shared product mismatch")
-    if info:
-        require(info.get("ssh_password") and info.get("ssh_login_mode") == "build",
-                "shared SSH policy mismatch")
-        require(info.get("ssh_host_mode") == ("firstboot" if "bmap_sha256" in info else "build"),
-                "shared host identity mismatch")
+    require(info.get("ssh_password"), "shared SSH policy mismatch")
+    require(info.get("ssh_host_mode") == ("firstboot" if "bmap_sha256" in info else "build"),
+            "shared host identity mismatch")
     common = {"sshd-regen-keys", "network-manager", "avahi-daemon", "libnss-mdns",
               "proxy-manager", "nm-network-access", "sudo", "expand-on-first-boot"}
     extra = {"ros-jazzy-ros-base", "ros-jazzy-ros2-control", "ros-jazzy-ros2-controllers",
@@ -757,11 +786,11 @@ def check_product(root, installed, product, info, desktop, profile):
     cm5 = {"roboforge-cm5-realtime", "rockchip-gpu-firmware", "rk-camio-full", "rkrobot-yolo",
            "rkrobot-llm", "rockchip-rknn-lite2", "gstreamer1.0-rockchip1"}
     required = common | extra if full else common
-    if product == "full":
+    if accelerated:
         required |= cm5
     require(required <= set(installed), f"missing product packages: {sorted(required - set(installed))}")
     forbidden = {"rkrobot-yolo-model", "rkrobot-llm-model", "telemetry-receiver"}
-    if product != "full":
+    if not accelerated:
         forbidden.update(cm5)
     if not full:
         forbidden.update(extra)
@@ -864,7 +893,8 @@ def main():
                    help="run OpenCV and GStreamer from a trusted CM5 vision WIC under QEMU")
     p.add_argument("--inference", action="store_true",
                    help="also check the trusted CM5 vision stack, NPU services and any bundled models")
-    p.add_argument("--product", choices=SHARED_PRODUCTS, help="assert a shared product")
+    p.add_argument("--product", help="assert the delivery label")
+    p.add_argument("--board", help="assert the selected board")
     p.add_argument("--desktop", choices=["none", "cli", "xfce4", "gnome"])
     p.add_argument("--autologin", help="expected local automatic login account")
     p.add_argument("--require", nargs="*", default=[])
@@ -875,23 +905,18 @@ def main():
     require(image.is_file() and image.suffix == ".wic", "expected a regular Wic file")
     machine, exports, inventory, loader, info = delivery_layout(image, args.uboot_deb)
     metadata = info or {}
-    selected = metadata.get("recipe", args.product)
     yr = machine == YR7635
-    if yr:
-        require(selected not in ("minimal", "full") and not (args.vision or args.inference),
-                "CM5 profile requested for YR7635")
-        require(not args.robot or selected == "full-yr7635", "YR7635 robot checks require full-yr7635")
-    require(yr or selected != "full-yr7635", "YR7635 product requested for CM5")
-    require(not args.product or args.product == selected, "product metadata mismatch")
-    desktop = metadata.get("desktop", args.desktop or ("gnome" if selected in FULL_PRODUCTS else "none"))
+    require(not yr or not (args.vision or args.inference), "CM5 accelerator checks requested for YR7635")
+    require(not args.product or args.product == metadata.get("recipe"), "product metadata mismatch")
+    board = metadata.get("board", machine)
+    if board in PUBLIC.values():
+        require(board_key(board) == machine, "board metadata mismatch")
+    require(not args.board or board_key(args.board) == board_key(board), "board selection mismatch")
+    desktop = metadata.get("desktop", args.desktop or "none")
     require(not args.desktop or args.desktop == desktop, "desktop metadata mismatch")
     args.desktop = desktop
     if args.ssh_password:
         require(metadata.get("ssh_password", True), "SSH password metadata mismatch")
-    if selected in SHARED_PRODUCTS:
-        require(not args.host_public_key or metadata.get("ssh_host_mode") == "build",
-                "shared product requires first boot identity")
-        args.ssh_password = True
     os.environ["LC_ALL"] = "C"
     report = subprocess.check_output(["sgdisk", "-v", image], text=True)
     require("No problems found" in report, report)
@@ -910,6 +935,7 @@ def main():
             require([e[:3] for e in entries if len(e) > 2 and e[1] == mount] ==
                     [["UUID=" + fsid, mount, "ext4"]], fstab)
         menu = inspect(boot, "cat /extlinux/extlinux.conf").decode()
+        require(metadata.get("root_partuuid", root_part[3]) == root_part[3], "root PARTUUID metadata mismatch")
         rel, paths = boot_paths(menu, root_part[3], machine)
         # The next package update must reproduce the factory selection on
         # mounted BOOT without retaining the staging /boot/dtb/ override.
@@ -944,7 +970,7 @@ def main():
             check_yr7635_initrd(config_text, init)
         require(not inspect(root, "cat /boot/extlinux/extlinux.conf"), "duplicate menu on rootfs")
         installed = check_inventory(inventory / image.name, inspect(root, "cat /var/lib/dpkg/status").decode())
-        check_product(root, installed, selected, metadata, args.desktop, profile)
+        check_product(root, installed, metadata, args.desktop, profile)
         check_module_configs(root, installed, metadata.get("module_configs", {}), args.require_config)
         check_station(root, installed, info or {})
         if info and "wifi_powersave" in info:

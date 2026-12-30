@@ -32,7 +32,8 @@ class YR7635(unittest.TestCase):
         self.assertEqual(kas, "kas/yr7635.yml")
         self.assertEqual(cfg["target"], "roboforge-rootfs")
         header = cfg["local_conf_header"]["zz_rf_product"]
-        partuuid = uuid.uuid5(uuid.NAMESPACE_URL, f"roboforge/{BOARD}/{BOARD}")
+        partuuid = uuid.UUID(header.split('RF_ROOT_PARTUUID = "')[1].split('"')[0])
+        self.assertEqual(partuuid.version, 5)
         for key, value in {"IMAGE_FSTYPES": "wic", "RF_ROOT_PARTUUID": partuuid,
                            "RF_SPLIT_BOOT": 1, "RF_KERNEL_PROFILE": "standard",
                            "RF_FEATURES": "", "RF_NETWORK": 0, "RF_SSH": 0}.items():

@@ -56,3 +56,9 @@ H1 先支持覆盖与明确拒绝，现有 `full-yr7635` 是保留的开发入�
 CM5 Base、MiniCore V2 和 YR7635 同等纳入每批适用的检查。MiniCore V2 复用 CM5 核心板及 RK3588S 驱动，保留独立 BSP、启动策略与外设。H1 覆盖默认 I2C5、显式 UART1 互斥、unattended 引导和双网口策略。H2–H5 两块 CM5 的软件栈和 CPU 策略一致，分开检查 DTB、启动元包及板级 I/O。H6–H8 核对 MiniCore 的 OV13855 和 IQ 选择，不能泄漏到 Base。H9 分别验收 CAN、IMU/UART、以太网、无线和 CSI。H10 三板逐个验收，缺少独立 BSP 必须报告，不用 Base 的结果替代。
 
 - 集成基线 `3e0e7ae`，YR7635 BSP `b109ee8`，MiniCore V2 固定提交 `b172274`。前两项在本轮补交，历史镜像仍按原始快照记录。恢复时从对应提交建立独立工作区，勿覆盖现有工作树。
+
+## H1 结果
+
+- V1 完成。三板 minimal、两块 CM5 的 full、YR7635 的 full-yr7635 均通过原生 show 和 plan，MiniCore UART1 变体另验。默认 I2C5、unattended、minicore-network、IMU 和 camera-iq-ov13855 选择正确。统一 full 指向 RK3576 时仍在取源前拒绝未提供的能力。
+- 主机及可信包样本共 179 项。首次带样本跳过 4 项，另以 Base Full 中的公共包单独复测通过 3 项。剩余 ROS 相机依赖图缺独立包样本。覆盖配方更名、板名兼容、手改等价、跨板恢复、错误导出及 Docker 账户策略。两份历史 Full 交付通过新板名离线复验，含 ARM64 robot、mDNS 及 Base inference。新镜像尚未构建。
+- 根 PARTUUID 从配方名派生改为按内部板型、内核、激活功能和模块名派生。升级后首次改变，软件选择相同的复制配方仍可能共享标识。重试时重复原板型参数，旧版缺少板型记录的 build/ 需先移存。新交付以实际请求包、启动策略和硬件元数据验收，历史镜像保留旧检查。

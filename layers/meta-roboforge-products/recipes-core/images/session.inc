@@ -174,6 +174,10 @@ python roboforge_delivery() {
     import os
     info = {
         "machine": d.getVar("MACHINE"),
+        "board": d.getVar("RF_PRODUCT_BOARD"),
+        "root_partuuid": d.getVar("RF_ROOT_PARTUUID"),
+        "requested_packages": sorted({p for p in d.getVar("ROOTFS_PACKAGES").split() if not p.endswith("-")}),
+        "docker_autostart": d.getVar("RF_FEATURE_DOCKER_AUTOSTART") == "1",
         "soc_family": d.getVar("RF_SOC_FAMILY"),
         "soc": d.getVar("RF_SOC"),
         "som": d.getVar("RF_SOM"),
