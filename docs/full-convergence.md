@@ -32,3 +32,22 @@ BSP 负责供电、连线和具体模组 IQ。保留 full-yr7635 供开发，直
 用根入口指定单包目标，原生任务串行执行。对未发布版本使用独立快照和隔离缓存，
 不得将其写入公共固定版本。没有对应授权时停在整盘、上板、推送及清理之前。
 某一批有阻塞时可以先做后续独立检查，不越过其验收条件。
+
+## F1 结果
+
+从 `fced5cd` 生成两份隔离快照。仅在快照的模块注册表中选用 CamIO
+`2f7b954`、YOLO `f0a0b1b`、LLM `e721d10` 的本地 Git 镜像，限定两种 SoC。
+CamIO 显式选通用包、预览、SCAM 和开发头，与 H6 用例一致。这是 F1 的单包测试，
+没有将临时配置作为正式 Full。未改共享缓存、公共版本或原 src 工作区。
+
+- YR7635、CM5 Base 的 show 和 plan 分别通过 443、456 项任务。依次指定
+  rk-camio、rkrobot-yolo、rkrobot-llm 构建，两边均成功。CM5 复用相同签名的
+  Isar sstate。两边各 17 个 deb 的 SHA-256 清单相同，不需要按 SoC 复制应用工程。
+- 对每组实际包运行 CameraPackages.test_generic_dependencies 和 InferenceTests，
+  各 3 项通过。设置 RF_CAMERA_DEBS、RF_INFERENCE_DEBS、RF_INFERENCE_CAMERA_DEBS
+  为对应部署目录，RF_ARM64_DEPS 为 Noble ARM64 依赖目录，RF_INFERENCE_PLATFORM
+  分别为 rk3576 和 rk3588。未设 RF_INFERENCE_WORKTREE，QEMU 运行 deb 内的程序。
+  两个 host/test_convert.py 共 9 项通过。主机 188 项，165 项通过，23 项缺可选样本。
+- F1 通过。两种平台分别解析为双核和三核。候选沿用了原包版本，发布前应递增
+  Debian 版本，避免同版本不同内容。保留无权重、服务禁用和错误目标拒绝。
+  此阶段不覆盖硬件加速、权重转换、完整 CSI 依赖或整盘安装。
