@@ -99,6 +99,36 @@ class BoardSelection(unittest.TestCase):
                     verify.check_gpu(None, packages, info, machine, config, modules)
                 inspect.assert_called_once_with(None, f"stat /usr/lib/aarch64-linux-gnu/dri/{driver}_dri.so")
 
+    def test_camio_full_requires_matching_provider(self):
+        common = {"rk-camio", "rk-camio-preview", "rk-camio-rga", "rkrobot-scam-source",
+                  "gstreamer1.0-rkrobot-unixfd", "librkrobot-camera-api3", "gstreamer1.0-plugins-bad"}
+        for machine, csi, runtime, wrong in (
+                (boards.board_key(BASE), "rk-camio-csi-isp30", "rockchip-rkaiq-runtime", "rk-camio-csi-isp39"),
+                (verify.YR7635, "rk-camio-csi-isp39", "rockchip-rkaiq-isp39-runtime", "rk-camio-csi-isp30")):
+            packages = dict.fromkeys(common, "0.6.8")
+            packages.update({csi: "0.1+r2", "rk-camio-full": "0.1+r2", runtime: "6.33.0+rfr1"})
+            verify.check_camio_full(packages, machine)
+            if machine == verify.YR7635:
+                with self.assertRaisesRegex(ValueError, "automatic core"):
+                    verify.check_camio_full(packages | {"rk-camio-rga": "0.6.7"}, machine)
+            for missing in common | {csi, runtime}:
+                with self.assertRaises(ValueError):
+                    verify.check_camio_full({k: v for k, v in packages.items() if k != missing}, machine)
+            for conflict in ({csi: "0.1+r1"}, {runtime: "6.32.0"}, {wrong: "0.1+r2"}):
+                with self.assertRaises(ValueError):
+                    verify.check_camio_full(packages | conflict, machine)
+
+    def test_rga_needs_installed_kernel_provider(self):
+        status = "Status: install ok installed\nVersion: 1\n"
+        plugin = "Package: rk-camio-rga\n" + status
+        meta = "linux-rf-board-6.12-rt"
+        kernel = f"Package: {meta}\n" + status + "Provides: roboforge-board-boot, rockchip-rga-abi (= 1.3.13)"
+        self.assertIn("rk-camio-rga", verify.installed_packages(plugin + "\n" + kernel, meta))
+        for bad in ("", kernel.replace("1.3.13", "1.3.12"), kernel.replace("board-", "other-"),
+                    kernel.replace("install ok installed", "deinstall ok config-files")):
+            with self.assertRaisesRegex(ValueError, "RGA ABI"):
+                verify.installed_packages(plugin + "\n" + bad, meta)
+
     def test_verification_uses_declared_contents(self):
         with patch.object(verify, "inspect", side_effect=lambda _, key: b"uninitialized" if key.endswith(
                 "/etc/machine-id") else b""):

@@ -314,12 +314,22 @@ def check_models(root, installed, platform):
         print(package, installed[package], size, "bytes verified")
 
 
-def check_inventory(image, status):
+def installed_packages(status, kernel_meta):
     installed = {}
+    rga_abi = False
     for paragraph in status.split("\n\n"):
         if "Status: install ok installed" in paragraph:
             record = dict(re.findall(r"^(Package|Version): (.+)$", paragraph, re.M))
             installed[record["Package"]] = record["Version"]
+            if record["Package"] == kernel_meta:
+                provides = re.findall(r"^Provides: (.+)$", paragraph, re.M)
+                rga_abi = any("rockchip-rga-abi (= 1.3.13)" in line.split(", ") for line in provides)
+    require("rk-camio-rga" not in installed or rga_abi, "missing kernel RGA ABI provider")
+    return installed
+
+
+def check_inventory(image, status, kernel_meta):
+    installed = installed_packages(status, kernel_meta)
     require(installed, "empty inventory")
     for base in (str(image), str(image.with_suffix(""))):
         manifest = Path(base + ".manifest").read_text().splitlines()
@@ -860,6 +870,24 @@ def check_board_metadata(info, machine, mux, profile):
             require(key in info and info[key] == value, "delivery mismatch: " + key)
 
 
+def check_camio_full(installed, machine):
+    if "rk-camio-full" not in installed:
+        return
+    csi, runtime = ("rk-camio-csi-isp39", "rockchip-rkaiq-isp39-runtime") if machine == YR7635 else (
+        "rk-camio-csi-isp30", "rockchip-rkaiq-runtime")
+    providers = {p for p in installed if p.startswith("rk-camio-csi-") or
+                 (p.startswith("rockchip-rkaiq-") and p.endswith("-runtime"))}
+    require(providers == {csi, runtime}, "wrong CSI or AIQ provider")
+    required = {"rk-camio", "rk-camio-preview", "rk-camio-rga", "rkrobot-scam-source",
+                "gstreamer1.0-rkrobot-unixfd", "librkrobot-camera-api3", "gstreamer1.0-plugins-bad"}
+    require(required <= set(installed), "incomplete CamIO Full dependencies")
+    require(installed[csi] == installed["rk-camio-full"], "CSI version mismatch")
+    require(re.match(r"6\.33\.0(?:[+-]|$)", installed[runtime]), "AIQ version mismatch")
+    if machine == YR7635:
+        require(subprocess.run(["dpkg", "--compare-versions", installed["rk-camio-rga"], "ge", "0.6.8"]).returncode == 0,
+                "CamIO RGA lacks automatic core selection")
+
+
 def check_yr7635_packages(root, installed, metadata, config):
     requested = set(metadata.get("requested_packages", []))
     npu = {"rockchip-npu-access", "rockchip-rknn-runtime", "rockchip-rknn-dev", "rockchip-rknn-lite2",
@@ -882,15 +910,27 @@ def check_yr7635_packages(root, installed, metadata, config):
         require("CONFIG_ROCKCHIP_MULTI_RGA=y" in config.splitlines(), "missing RGA driver")
     if "gstreamer1.0-rockchip1" in installed:
         require({"librockchip-mpp1", "rockchip-rga-runtime"} <= set(installed), "incomplete media bridge")
+    apps = {"rkrobot-yolo", "rkrobot-llm"}
+    require(apps.intersection(installed) == apps.intersection(requested), "unexpected inference package")
+    if "rkrobot-yolo" in installed:
+        require({"rockchip-rknn-runtime", "rockchip-rga-runtime"} <= set(installed), "missing YOLO runtime")
+    if "rkrobot-llm" in installed:
+        require("rockchip-rkllm" in installed, "missing LLM runtime")
     camera = {"rk-camio", "rk-camio-preview", "rkrobot-scam-source", "rkrobot-camera-dev"}
-    require(camera.intersection(installed) == camera.intersection(requested), "unexpected camera package")
+    expected = camera.intersection(requested)
+    if "rk-camio-full" in requested:
+        camera.update({"rk-camio-full", "rk-camio-rga", "rk-camio-csi-isp39", "rockchip-rkaiq-isp39-runtime"})
+        expected.update(camera - {"rkrobot-camera-dev"})
+        require("gstreamer1.0-rockchip1" in installed, "missing SCAM media bridge")
+    require(camera.intersection(installed) == expected, "unexpected camera package")
     if {"rk-camio", "rk-camio-preview"}.intersection(installed):
         require("gstreamer1.0-rkrobot-unixfd" in installed, "missing CamIO UnixFD")
     if "rkrobot-camera-dev" in installed:
         require("librkrobot-camera-api3" in installed, "missing Camera API")
     reject = ("rkrobot-yolo", "rkrobot-llm", "roboforge-cm5-", "rk-camio", "rockchip-rk", "camera-iq-",
               "rockchip-rga", "rockchip-npu", "rockchip-gpu", "librockchip-mpp", "gstreamer1.0-rockchip")
-    require(not any(p.startswith(reject) for p in set(installed) - selected - media - camera), "unexpected accelerator or CM5 package")
+    extra = set(installed) - selected - media - camera - apps
+    require(not any(p.startswith(reject) for p in extra), "unexpected accelerator or CM5 package")
 
 
 def check_yr7635_initrd(config, entries):
@@ -1042,9 +1082,16 @@ def main():
         if yr:
             check_yr7635_initrd(config_text, init)
         require(not inspect(root, "cat /boot/extlinux/extlinux.conf"), "duplicate menu on rootfs")
-        installed = check_inventory(inventory / image.name, inspect(root, "cat /var/lib/dpkg/status").decode())
+        mux, = [key for key, tree in BOARD_TREES[machine].items() if fdt == f"rockchip/{tree}.dtb"]
+        check_board_metadata(metadata, machine, mux, profile)
+        board_id = f"{machine}-{mux}" if mux in ("i2c5", "uart1") else machine
+        series = ".".join(rel.split(".")[:2])
+        kernel_meta = f"linux-rf-{board_id}-{series}-{profile}"
+        installed = check_inventory(inventory / image.name, inspect(root, "cat /var/lib/dpkg/status").decode(),
+                                    kernel_meta)
         check_product(root, installed, metadata, args.desktop, profile)
         check_gpu(root, installed, metadata, machine, config_text, modules)
+        check_camio_full(installed, machine)
         check_cpu_policy(root, installed, config_text, menu, machine)
         check_module_configs(root, installed, metadata.get("module_configs", {}), args.require_config)
         check_station(root, installed, info or {})
@@ -1065,13 +1112,9 @@ def main():
             check_models(root, installed, CM5["model_platform"])
         print("Filesystem UUIDs (BOOT, ROOTFS):", bootid, rootid)
         print("ROOTFS PARTUUID:", root_part[3])
-        mux, = [key for key, tree in BOARD_TREES[machine].items() if fdt == f"rockchip/{tree}.dtb"]
-        check_board_metadata(metadata, machine, mux, profile)
-        board_id = f"{machine}-{mux}" if mux in ("i2c5", "uart1") else machine
-        series = ".".join(rel.split(".")[:2])
         for pkg in ("u-boot-menu", "initramfs-tools", "linux-image-" + rel,
                     f"linux-dtb-{board_id}-{rel}",
-                    f"linux-rf-{board_id}-{series}-{profile}", *args.require):
+                    kernel_meta, *args.require):
             require(pkg in installed, "missing " + pkg)
         require(not any(p.startswith("roboforge-boot") for p in installed), "obsolete boot manager")
         host_public = args.host_public_key

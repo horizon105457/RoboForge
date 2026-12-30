@@ -142,6 +142,31 @@ class YR7635(unittest.TestCase):
         with self.assertRaises(ValueError):
             verify.check_yr7635_packages(None, packages, {}, "")
 
+    def test_declared_accelerators_and_full_camera(self):
+        apps = {"rkrobot-yolo", "rkrobot-llm"}
+        media = {"librockchip-mpp1", "rockchip-rga-runtime", "gstreamer1.0-rockchip1"}
+        npu = {"rockchip-npu-access", "rockchip-rknn-runtime", "rockchip-rkllm"}
+        requested = apps | media | npu | {"rk-camio-full"}
+        installed = requested | {"rk-camio", "rk-camio-preview", "rkrobot-scam-source", "rk-camio-rga",
+                                 "rk-camio-csi-isp39", "rockchip-rkaiq-isp39-runtime", "gstreamer1.0-rkrobot-unixfd"}
+        info = dict(requested_packages=sorted(requested), model_platform="rk3576")
+        config = "\n".join(f"CONFIG_{key}=y" for key in (
+            "ROCKCHIP_RKNPU", "ROCKCHIP_RKNPU_DRM_GEM", "ROCKCHIP_IOMMU", "DMA_SHARED_BUFFER",
+            "ROCKCHIP_MULTI_RGA", "ROCKCHIP_MPP_SERVICE"))
+        rules = b'DRIVERS=="RKNPU", GROUP="rknpu", MODE="0660"\n' * 2
+        with patch.object(verify, "inspect", side_effect=lambda _, cmd: b"rknpu:x:" if "group" in cmd else rules):
+            verify.check_yr7635_packages(None, installed, info, config)
+            for name in installed:
+                with self.assertRaises(ValueError):
+                    verify.check_yr7635_packages(None, installed - {name}, info, config)
+            for bad in ("rk-camio-csi-isp30", "rockchip-rkaiq-runtime", "camera-iq-ov13855", "rkrobot-yolo-model"):
+                with self.assertRaises(ValueError):
+                    verify.check_yr7635_packages(None, installed | {bad}, info, config)
+            for name in apps | {"rk-camio-full"}:
+                with self.assertRaises(ValueError):
+                    record = dict(info, requested_packages=sorted(requested - {name}))
+                    verify.check_yr7635_packages(None, installed, record, config)
+
     def test_board_record_and_menu(self):
         for profile in ("standard", "rt"):
             rel = "6.12.69-rf-rk3576-" + profile
