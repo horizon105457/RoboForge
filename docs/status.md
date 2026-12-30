@@ -7,9 +7,9 @@ and YR7635. All three minimal plans and both CM5 full plans pass. YR7635
 still uses full-yr7635. Its default remains shared CPU and software media.
 The published application revisions block full on RK3576 before fetching.
 [Local F1-F5 candidates](full-convergence.md) passed all three Full plans
-and both SoCs' application and CSI package checks. The RK3576 kernel
-metapackage still lacks the RGA ABI required by CamIO. No candidate image
-was built.
+and both SoCs' application and CSI package checks. The RK3576 RT kernel
+metapackage now provides the CamIO RGA ABI for the reviewed r11 kernel.
+Standard remains unqualified. No candidate image was built.
 
 RK3576 has package evidence for CPU isolation, RKNPU2, MPP, RGA, Panfrost,
 generic CamIO and ISP39. CamIO CSI, YOLO and LLM changes remain local

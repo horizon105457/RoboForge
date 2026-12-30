@@ -110,8 +110,10 @@ if [[ ${1:-all} == all ]]; then
             [[ $metadata != *"$item"* ]] || { echo "Unexpected YR7635 input: $item" >&2; exit 1; }
         done
         ./build.sh plan full-yr7635
-        # Do not advertise the CM5 RGA ABI before RGA2 qualification.
         meta=$(./build.sh show full-yr7635 linux-rockchip-meta)
+        expect "$meta" 'DEBIAN_PROVIDES="roboforge-board-boot, rockchip-rga-abi (= 1.3.13)"'
+        expect "$meta" 'linux-image-6.12.69-rf-rk3576-rt (= 6.12.69+rfr11)'
+        meta=$(./build.sh fixture show yr7635-main-v20 linux-rockchip-meta)
         expect "$meta" 'DEBIAN_PROVIDES="roboforge-board-boot"'
         metadata=$(./build.sh fixture show yr7635-isolated)
         expect "$metadata" 'earlycon=uart8250,mmio32,0x2ad40000 nohz_full=6-7 irqaffinity=0-5 isolcpus=managed_irq,6-7'

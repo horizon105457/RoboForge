@@ -83,7 +83,7 @@ CamIO 显式选通用包、预览、SCAM 和开发头，与 H6 用例一致。�
   Debian 版本，避免同版本不同内容。保留无权重、服务禁用和错误目标拒绝。
   此阶段不覆盖硬件加速、权重转换、完整 CSI 依赖或整盘安装。
 
-## F2 离线复核与剩余条件
+## F2 软件接口与元包
 
 - 两个内核工作树的 rga3/include/rga.h 一致。内核 `008bd5ef` 与
   rockchip-rga-ioctl-dev 1.8.0 的 AArch64 探针分别在 QEMU 中运行。对齐字段名
@@ -95,10 +95,19 @@ CamIO 显式选通用包、预览、SCAM 和开发头，与 H6 用例一致。�
   NV12、YUY2、步长和错误布局。内核补丁 0008 按会话管理导入和回滚。
   内核 rga_policy.c 的 4 GiB 限制有 MMU 类型条件，不能从内存容量推断是否触发。
 - 从实际元包提取 Provides 和插件的版本依赖，在隔离的 dpkg 状态目录验证。
-  CM5 满足 1.3.13，YR7635 当前不提供，错误版本 1.3.12 也被拒绝。原生查询和
+  CM5 满足 1.3.13，YR7635 旧 r2 元包未提供，错误版本 1.3.12 也被拒绝。原生查询和
   full-yr7635 计划通过，主机 165 项通过，23 项缺可选样本。
 - **复核结论**。RK3576 RT r11 的软件接口满足 F2，允许元包声明版本。先补验软件包
   依赖，再构建验证镜像。双核调度、像素、地址和实际缓冲区管理留到 F9。
+
+复测使用 `./build.sh show full-yr7635 linux-rockchip-meta` 与 standard 的
+`./build.sh fixture show yr7635-main-v20 linux-rockchip-meta`。RT 声明 1.3.13，
+standard 仅提供 roboforge-board-boot。两种产品 full-yr7635 和 CM5 full 的计划
+分别通过 241、494 项任务。隔离候选中使用
+`./build.sh build full --board RK3576-yr7635 linux-rockchip-meta`，
+因停派中断后原命令续跑，57 项完成。核对实际 r3 元包依赖精确锁定 r11，
+Breaks 拒绝低于 0.6.8 的插件。r11 包的三项所需配置均为内建。更新内核修订时
+须同步复核依赖并递增元包版本。主机 191 项中通过 168 项，缺 23 项可选样本。
 
 ## F3 相机包
 
