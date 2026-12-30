@@ -6,6 +6,7 @@ RF_SOC = "rk3576"
 require conf/machine/include/rockchip-media.inc
 RF_NPU_STACK = "rknpu2"
 RF_MODEL_PLATFORM = "rk3576"
-MACHINEOVERRIDES =. "${RF_NPU_STACK}:"
+RF_GPU_STACK = "panfrost"
+MACHINEOVERRIDES =. "${RF_GPU_STACK}:${RF_NPU_STACK}:"
 RF_RT_PACKAGE = "roboforge-rk3576-realtime"
 RF_RT_BOOT = "nohz_full=6-7 irqaffinity=0-5 isolcpus=managed_irq,6-7"

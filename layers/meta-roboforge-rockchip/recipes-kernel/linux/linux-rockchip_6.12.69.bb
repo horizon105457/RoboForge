@@ -10,7 +10,7 @@ SRC_URI:prepend = "${RF_LINUX_URI} "
 S = "${WORKDIR}/git"
 MAINTAINER = "RoboForge Build <build@roboforge.invalid>"
 PR = "r9"
-PR:rk3576 = "r10"
+PR:rk3576 = "r11"
 CHANGELOG_V = "${PV}+rf${PR}"
 KERNEL_NAME_PROVIDED = "${KERNEL_NAME}"
 LINUX_VERSION_EXTENSION = "-${RF_KERNEL_FLAVOUR}-${RF_KERNEL_PROFILE}"
@@ -27,6 +27,8 @@ do_prepare_build:append() {
 
 SRC_URI:append:rknpu2 = " file://0001-rknpu-fix-6.12-dma-domain.patch \
             file://0005-rknpu-clean-queued-jobs-by-core-mask.patch"
+# Both SoCs use the multi-RGA driver for DMA-BUF imports.
+SRC_URI:append:rk3576 = " file://0008-rga3-account-imports-per-session.patch"
 SRC_URI:append:rk3588 = " file://0003-inv-icm45600-backport.patch \
             file://0007-icm45686-single-fifo-scan.patch \
             file://0008-rga3-account-imports-per-session.patch"

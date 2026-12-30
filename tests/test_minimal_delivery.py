@@ -57,7 +57,9 @@ class RK3576Kernel(unittest.TestCase):
             for symbol in ("DRM", "ROCKCHIP_IOMMU", "DMA_SHARED_BUFFER", "ROCKCHIP_RKNPU",
                            "ROCKCHIP_RKNPU_DRM_GEM"):
                 self.assertIn(f"CONFIG_{symbol}=y", symbols, symbol)
-            self.assertNotRegex(config, r"(?m)^CONFIG_ROCKCHIP_RKNPU3=[ym]$")
+            self.assertIn("CONFIG_DRM_PANFROST=m", symbols)
+            self.assertNotRegex(config, r"(?m)^CONFIG_(ROCKCHIP_RKNPU3|MALI400|MALI_MIDGARD|DRM_PANTHOR)=[ym]$")
+            self.assertTrue(list((root / "lib/modules" / release).rglob("panfrost.ko*")))
             self.assertTrue((root / "lib/modules" / release / "modules.dep").stat().st_size)
 
 

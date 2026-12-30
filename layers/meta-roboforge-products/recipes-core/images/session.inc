@@ -184,6 +184,7 @@ python roboforge_delivery() {
         "bsp_variant": d.getVar("RF_BSP_VARIANT"),
         "kernel_profile": d.getVar("RF_KERNEL_PROFILE"),
         "model_platform": d.getVar("RF_MODEL_PLATFORM"),
+        "gpu_stack": d.getVar("RF_GPU_STACK") if "gpu" in (d.getVar("RF_FEATURES") or "").split() else None,
         "modules": json.loads(d.getVar("RF_MODULE_INPUTS") or "{}"),
         "image": d.getVar("IMAGE_FULLNAME"),
         "kernel": d.getVar("KERNEL_NAME"),

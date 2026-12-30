@@ -39,7 +39,7 @@ class BoardSelection(unittest.TestCase):
                      ["--board", BASE, "--board", MINI], ["--board", YR]):
             result = subprocess.run([ROOT / "build.sh", "prepare", "full", *argv], capture_output=True)
             self.assertNotEqual(result.returncode, 0)
-            self.assertRegex(result.stderr, b"board|features|unsupported")
+            self.assertIn(b"incompatible with yr7635-main-v20" if argv[-1] == YR else b"board", result.stderr)
 
     def test_recovery_matches_original_board(self):
         path = ROOT / "config/products/full.yml"

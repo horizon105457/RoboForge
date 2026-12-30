@@ -81,3 +81,9 @@ CM5 Base、MiniCore V2 和 YR7635 同等纳入每批适用的检查。MiniCore V
 - V1/V2 通过。复用 MPP 0986d01294d5、librga 1.10.6 及 GStreamer a0d45af50409。共享配置由 [媒体功能](../layers/meta-roboforge-rockchip/conf/rockchip-media.yml)与 [SoC 包选择](../layers/meta-roboforge-rockchip/conf/machine/include/rockchip-media.inc)提供。两块 CM5 full、YR7635 软件媒体及[显式硬件媒体变体](../tests/fixtures/recipes/yr7635-media.yml)的 show/plan 通过。主机测试 183 项，162 项通过，21 项缺可选样本。
 - 实际构建 gstreamer-rockchip 及 MPP、RGA 运行和开发依赖。核对 AArch64、SONAME、rk_mpi.h 和 im2d.h。用两平台包分别运行现有 vision_smoke，OpenCV 阈值运算、GStreamer 三帧软件管线和插件描述符均通过。QEMU 下 MPP 报无法识别 SoC 和分配器，未执行编解码或 RGA 硬件转换。
 - 固定 MPP 源码的 osal/mpp_soc.c 已列出 rk3576。两个内核包均内建 ROCKCHIP_MPP_SERVICE 和 ROCKCHIP_MULTI_RGA。rk3576.dtsi 的两颗 RGA2 由 drivers/video/rockchip/rga3 下的多核驱动匹配。用 AArch64 编译器对比固定内核头与公开 rga.h 1.8.0，40 个 ioctl、结构大小、字段偏移和核心常量一致。RGA2 调度位为 4 和 8，CamIO 仍指定 RGA3 的 1。内核中版本为 1.3.13，不据此为 RK3576 元包声明 rockchip-rga-abi。下一次内核构建合并验证 DMA-BUF 导入生命周期补丁 0008。
+
+## H5 结果
+
+- V1 和 RT V2 通过。两块 CM5 继续使用 Panthor 和固件。YR7635 [GPU 变体](../tests/fixtures/recipes/yr7635-gpu.yml)使用 Panfrost，不安装 Panthor 固件。三板复用 Mesa DRI、EGL、GBM 和 render 组。四组 show/plan 通过，包含 YR7635 原软件配置。主机 184 项，163 项通过，21 项缺可选样本。
+- RK3576 RT 单包 6.12.69+rfr11 实际生成 panfrost.ko，modinfo 别名匹配 DTB 的 arm,mali-bifrost。MALI400、MALI_MIDGARD 和 DRM_PANTHOR 均未启用。保留 H3 配置并合入多核 RGA 导入生命周期补丁 0008。standard 本轮只验证至 r10。Noble ARM64 Mesa 25.2.8 包含 panfrost_dri.so 和 panthor_dri.so。模块别名和 DRI 文件只证明候选栈已具备加载条件。
+- GPU 节点仍关闭。启用前复核 RK806、mali-supply、双时钟、OPP 与电源域。实板需测 render 节点和离屏 EGL 渲染器，排除软件回退。GNOME 安装与显示输出独立验收。

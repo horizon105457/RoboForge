@@ -1,0 +1,4 @@
+# SPDX-License-Identifier: GPL-3.0-or-later
+extends: [yr7635-media.yml]
+features:
+  gpu: {enabled: true}

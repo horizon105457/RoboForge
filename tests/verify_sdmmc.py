@@ -838,6 +838,12 @@ def check_yr7635_packages(root, installed, metadata, config):
     requested = set(metadata.get("requested_packages", []))
     npu = {"rockchip-npu-access", "rockchip-rknn-runtime", "rockchip-rknn-dev", "rockchip-rknn-lite2",
            "rockchip-rkllm", "rockchip-rkllm-dev"}
+    if metadata.get("gpu_stack"):
+        require(metadata["gpu_stack"] == "panfrost", "unexpected RK3576 GPU stack")
+        require("CONFIG_DRM_PANFROST=m" in config.splitlines() and not re.search(
+            r"^CONFIG_(DRM_PANTHOR|MALI400|MALI_MIDGARD)=[ym]$", config, re.M), "conflicting GPU drivers")
+        require({"libgl1-mesa-dri", "libegl-mesa0", "libgbm1"} <= set(installed), "missing Mesa packages")
+        require(inspect(root, "stat /usr/lib/aarch64-linux-gnu/dri/panfrost_dri.so"), "missing Panfrost DRI")
     selected = npu.intersection(installed)
     require(selected == npu.intersection(requested), "unexpected NPU packages")
     if selected:

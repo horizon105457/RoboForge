@@ -113,6 +113,12 @@ if [[ ${1:-all} == all ]]; then
         done
         [[ $metadata != *rk-camio* && $metadata != *rockchip-gpu-firmware* ]]
         ./build.sh fixture plan yr7635-media
+        metadata=$(./build.sh fixture show yr7635-gpu)
+        for item in 'RF_GPU_STACK="panfrost"' libgl1-mesa-dri libegl-mesa0 libgbm1; do
+            expect "$metadata" "$item"
+        done
+        [[ $metadata != *rockchip-gpu-firmware* && $metadata != *panthor* ]]
+        ./build.sh fixture plan yr7635-gpu
     fi
 
     # The framework resolves the product once; verify the actual BitBake values.
@@ -153,7 +159,7 @@ if [[ ${1:-all} != full ]]; then
             expect "$metadata" "$item"
         done
         [[ $metadata != *orangepi* && $metadata != *rk3588* && $metadata != *roboforge-cm5* && $metadata != *isolcpus* &&
-           $metadata == *'RF_NPU_STACK="rknpu2"'* && $metadata != *RF_GPU_STACK=* && $metadata != *RF_ISP=* ]]
+           $metadata == *'RF_NPU_STACK="rknpu2"'* && $metadata == *'RF_GPU_STACK="panfrost"'* && $metadata != *RF_ISP=* ]]
         ./build.sh fixture plan "rk3576-$profile"
     done
     loader=$(./build.sh fixture show rk3576-standard u-boot-rockchip)
