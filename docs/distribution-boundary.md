@@ -23,6 +23,8 @@
 
 ### RKAIQ 6.33.0
 
+H8 在同一提交中核对了 [RK3576 专包](../layers/meta-roboforge-rockchip/recipes-multimedia/rkaiq/rkaiq-isp39.inc)。原包 SHA-256 为 `2d2b6342a26a091db0d540a4047152d22e2206043a7589855eca6e3d97112543`。643 个头文件中有 13 个匹配下述限制关键词。本次权限确认只覆盖本地核验、编译和单包测试。公共镜像、源码镜像站、二进制包、CI 缓存和 IQ 分发仍需独立核对。未使用厂家整盘里的 6.32.0 库。
+
 对照 [rkaiq.inc](../layers/meta-roboforge-rockchip/recipes-multimedia/rkaiq/rkaiq.inc) 校验上游 deb。固定提交的包目录只有四款芯片的 deb，RK3588 包内未找到独立的许可或 copyright 文件。开发包 638 个头中，13 个明确要求复制、修改或分发前取得书面许可。
 
 用 CamIO 的 Makefile 指定 `ISP_ABI=30`，将 `AIQ_INCLUDE_DIR` 指向解包后的 ISP30 头目录，用宿主 G++ 的 `-M -H` 统计依赖（含系统头，按路径去重）。356 个厂商头中有 11 个带上述限制。复核时搜索 `No part of this work` 和 `written permission`。典型引用链如下。

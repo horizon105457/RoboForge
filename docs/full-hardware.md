@@ -100,3 +100,10 @@ CM5 Base、MiniCore V2 和 YR7635 同等纳入每批适用的检查。MiniCore V
 - 启动及 `--check` 读取设备树 compatible 的完整条目，rk3588s 和 rk3588 共用模型目标。无可识别目标或两种目标冲突时拒绝。YOLO 单核默认选最后一核，RK3576 为 1，RK3588S 为 2。已有配置显式写 2 时不能挪到 RK3576。LLM 校验转换核数，CPU 亲和性仍独立设置。模拟接口验证了模型平台、核心上限、损坏模型拒绝、视频、Camera API 元数据与服务请求。模拟不证明硬件性能。
 - 复测方法为提供可信的 RF_INFERENCE_DEBS、RF_ARM64_DEPS 和 RF_INFERENCE_CAMERA_DEBS，按需另设 RF_RGA_DEBS。用 RF_INFERENCE_WORKTREE 指向含两个独立副本的父目录，分别设 RF_INFERENCE_PLATFORM=rk3576 或 rk3588，运行 `./build.sh test --require test_inference.InferenceTests.test_inference`。QEMU 使用隔离的 compatible 测试文件。交付检查则取实际导出 DTB。
 - 两个 SoC 的 show 分别公开 RF_NPU_CORES=2 和 3。模型配方校验整数核数及 YOLO 单核约束。用独立合成输入验证 CM5 LLM 三核通过、四核被原生解析拒绝。没有交付权重或启用服务。候选提交仅保存在本地独立仓库，均未替换公共配置。RK3576 的应用和模型入口仍关闭，待可获取版本、安全使用条件与实际单包核验。
+
+## H8 结果
+
+- [同一固定提交](https://gitlab.com/rk3588_linux/linux/debian/-/tree/6469fce266584e13b8eaf37a496399d2040c6601/packages/arm64/rkaiq)下，RK3576 和 RK3588 各有一份 6.33.0 ARM64 deb。分别固定下载文件名和摘要，共用取源、提取头文件、打包与 RPATH 清理逻辑。RK3576 使用独立的 rockchip-rkaiq-isp39-headers 和 rockchip-rkaiq-isp39-runtime。两包已按 YR7635 构建，未安装原包的服务或 IQ。保持 ISP30 的包名与路径。见[使用边界](distribution-boundary.md#rkaiq-6330)。
+- CamIO 独立候选 2f7b954 复用现有 CSI 源和 ISP39 适配器，新增独立 Debian 包装。在隔离快照将候选的 rockchip/isp39 包装目录与固定源 51c925e 组合，实际构建 rk-camio-csi-isp39 0.1+r1。包依赖 6.33.0 系列的 ISP39 运行库，与 ISP30 冲突。独立插件和 platform.so 的入口在 QEMU 中加载成功，适配器能在私有目录加载清理过的 SDK 并解析符号。另用原 RK3588 专包回归 ISP30 的 ARM64 编译与安装。未执行 3A 或取流。
+- 内核 008bd5ef 的 isp_params_v39.c 和 isp_stats_v39.c 均按 unite_div 计算区长。用 AArch64 分别编译内核 UAPI 与专包头文件，单实例参数区均为 13,827 字节，统计区均为 13,562 字节，按 16 字节对齐后为 13,568 字节。用实际适配器构造器再次核对。两种 ABI 的选择与错配拒绝、模拟 G_FMT 失败及不匹配长度均通过。仅支持单实例。保留多实例拒绝、手动曝光限制和模组 IQ 核查。
+- 复测可设 RF_ISP39_DEBS 为可信的 ubuntu-noble-arm64 单包目录，执行 `./build.sh test --require test_camera_packages.ISP39Packages`。对外版本仍需发布 CamIO 候选并核实可获取性。随后在 meta-roboforge-camera 沿用 camio.inc，限定 rk3576 和 RF_ISP=isp39，设置 S 为 `${WORKDIR}/source/rockchip/isp39`，依赖 rk-camio 和上述两个 ISP39 包，在 do_prepare_build 中于 S 运行 `sh prepare.sh`。禁止将临时副本或其路径作为发布输入。

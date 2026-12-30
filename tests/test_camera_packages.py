@@ -491,3 +491,27 @@ wrong: *fixture
                                      env=env, timeout=10, stderr=subprocess.PIPE)
                 self.assertEqual(run.returncode, status, run.stderr)
                 self.assertFalse((root / "test.sock").exists())
+
+
+@unittest.skipUnless(os.environ.get("RF_ISP39_DEBS"), "requires trusted RK3576 ISP39 packages")
+class ISP39Packages(unittest.TestCase):
+    def test_vendor_pair(self):
+        deploy = Path(os.environ["RF_ISP39_DEBS"])
+        with tempfile.TemporaryDirectory() as tmp:
+            root = Path(tmp)
+            for suffix in ("headers", "runtime"):
+                name = "rockchip-rkaiq-isp39-" + suffix
+                deb, = (deploy / name).glob(name + "_6.33.0+*_arm64.deb")
+                subprocess.run(["dpkg-deb", "-x", deb, root], check=True)
+                source = (root / "usr/share/doc" / name / "SOURCE.roboforge").read_text()
+                self.assertIn("camera_engine_rkaiq_rk3576_arm64.deb", source)
+            include = root / "usr/include/rkrobot/camera/isp39"
+            for header in ("common/rk-isp39-config.h", "uAPI2/rk_aiq_user_api2_sysctl.h"):
+                self.assertTrue((include / header).is_file())
+            library, = root.rglob("librkaiq.so")
+            self.assertEqual(library, root / "usr/lib/rkrobot/aiq/isp39/librkaiq.so")
+            elf = subprocess.check_output(["readelf", "-hd", library], text=True)
+            self.assertIn("AArch64", elf)
+            self.assertNotRegex(elf, r"\((?:RPATH|RUNPATH)\)")
+            self.assertFalse(list(root.rglob("*.service")))
+            self.assertFalse(list(root.rglob("*.json")))
