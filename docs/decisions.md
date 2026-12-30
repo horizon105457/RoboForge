@@ -6,10 +6,11 @@
 
 - Product recipes combine board selection and software overlays. Resolve
   `extends` in order, then apply local values. Maps merge recursively and
-  lists replace previous lists. Review the result with `./build.sh show PRODUCT`.
+  lists replace previous lists. Apply an explicit `--board` last, before provider selection.
+  A recipe name identifies deliveries only. See [H1–H10](full-hardware.md). Review the result with `./build.sh show PRODUCT`.
 - Keep `minimal` and `full` on Orange Pi CM5 Base (RK3588S). MiniCore V2
   uses the same module and its [own BSP](cloud-sources.md#optional-bsp-layer).
-  Use a separate `full-yr7635` product for RK3576. Both full recipes inherit
+  Keep `full-yr7635` only during bring-up. Converge on one `full` when RK3576 meets its requirements. Both full recipes inherit
   [common applications](../config/overlays/full-common.yml) and select RT.
   Keep [CPU isolation](cm5-realtime.md) and accelerated media in the CM5
   product until the corresponding YR7635 capabilities are qualified.

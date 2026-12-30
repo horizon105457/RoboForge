@@ -1,13 +1,14 @@
 # Release checks
 
+Follow [H1–H10](full-hardware.md) for product selection and hardware qualification across CM5 Base, MiniCore V2 and YR7635.
+
 Track [RK3576 package and board qualification](platform-architecture.md) separately.
 Review firmware terms before bootloader builds. Add board targets only after
 the module, boot media, power and carrier wiring are identified.
 
-The [RC.1 candidate](status.md) passed offline image checks. Before
-claiming unattended completion, repeat full with a session that captures
-the launcher's final exit status. Board checks and distribution decisions
-are tracked separately.
+Both [local full builds](platform-architecture.md#full) now have successful
+launcher exit records. Repeat with clean caches and fixed source revisions
+for release qualification. Track board checks and distribution separately.
 
 Record the exact integration commit, component revisions, builder digest
 and skipped tests with each result. Keep credentials and site files out of logs.

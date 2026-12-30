@@ -1,0 +1,58 @@
+# ARM64 Full 配方与硬件适配治理（H1–H10）
+
+本计划接续[多 SoC 分层与 Y1–Y4](platform-architecture.md#full)。适用范围为 Linux 6.12、Ubuntu Noble ARM64、Orange Pi CM5（RK3588S，CM5 Base 和 MiniCore V2）与 YR7635（RK3576，MAIN V20）。初始证据为 2026-12-30 两份 Full 开发镜像的离线验收。共有 1,586 个同名同版本包。YR7635 只有共享 CPU 和软件媒体路径，GNOME 已安装，未启用显示。三板均未实板验收。
+
+## 产品契约
+
+**配方名只标识产物。系统行为由最终配置决定。** 按默认配置、父配方、当前配方、显式 CLI 覆盖依次合并。映射递归合并，列表替换。仅增加 `--board`，在继承完成、选择平台和下载依赖之前覆盖内存中的顶层 board。显式覆盖本地配方也遵循此规则。禁止改写源文件、生成另一份产品或根据板型静默关闭功能。
+
+```sh
+./build.sh show full --board RK3588s-opiCM5-base
+./build.sh plan full --board RK3588s-opiCM5-minicoreV2
+./build.sh prepare full --board RK3576-yr7635
+./build.sh build full --board RK3576-yr7635 linux-rockchip
+./build.sh build full --board RK3576-yr7635
+./build.sh finish full --board RK3576-yr7635
+```
+
+对外板名统一用于配方 board、命令行和新交付的 board 字段。输入可用全小写，历史名称继续可用。内部 BSP、MACHINE、DTB 和 Debian 包名保持稳定。
+
+| 对外板名 | 现有 MACHINE 和兼容输入 | 硬件范围 |
+| --- | --- | --- |
+| `RK3588s-opiCM5-base` | `orangepi-cm5-base` | Orange Pi CM5 + Base |
+| `RK3588s-opiCM5-minicoreV2` | `orangepi-cm5-minicore-v2` | Orange Pi CM5 + MiniCore V2 |
+| `RK3576-yr7635` | `yr7635-main-v20` | YR7635 MAIN V20，4 GB + 64 GB eMMC |
+
+短名固定对应当前硬件，后续不兼容修订新增明确标识。板名不用于推断驱动能力。
+
+以上是接口目标，整盘与实板各自单独授权。默认板型由配方继承。所有 Full 实例仍导出到 `output/full-<UTC>/`，交付元数据分别记录 recipe、machine、SoC、核心板、变体和实际选择。更名、复制配方不应改变根分区选择、运行策略、包集合或验收要求。允许标识、构建时间与按策略生成的凭据不同。恢复时保护未导出 Wic，核对已保存的有效配置及板型。保留现有单工作区、锁和缓存，不能安全切换时拒绝复用。历史交付按其当时的记录核验。
+
+H1 先支持覆盖与明确拒绝，现有 `full-yr7635` 是保留的开发入口。统一 Full 需要满足完整契约，在驱动尚未就绪时，`full --board RK3576-yr7635` 必须明确失败。阶段性测试用显式配置，不在解析器中内置降级。H10 完成后只保留正式共享产品 minimal 和 full。允许自定义配方，沿用现有本地文件隔离。
+
+## 各批修改范围、依赖与验收
+
+| 批次 | 前置与优先级 | 修改范围和归属 | 当批验收 | 后续验证 |
+| --- | --- | --- | --- | --- |
+| H1 | 现有双平台基线，P0 | 集成仓库 build.sh、scripts/product.py、modules.py、init_local.py、delivery.py、镜像元数据和验收脚本。复用同一解析入口 | CLI 与手改 board 等价，改名无功能差异。未知板、错误组合在取源前失败。工作区、恢复和导出不串板。旧交付可读 | 独立整盘验证导出、分区和恢复 |
+| H2 | H1，P0 | Rockchip realtime.inc、现有 CM5 策略与 RK3576 策略共用安装逻辑。隔离参数追加，保留 earlycon | shared 无包无隔离参数。isolated 初选普通核 0–5、实时核 6–7。检查 IRQ、工作队列 3f、systemd slice、串口。RK3576 不复制 policy6 或固定空闲状态 | 核对频率域、IRQ、空载与组合负载延迟 |
+| H3 | H1，P0 | rk3576.cfg、RKNPU 内核补丁、recipes-npu、npu.inc、模型平台及权限。分别验证现有 RKNN 2.5.0 与 RKLLM 1.2.3 | 两种内核包、DRM GEM、IOMMU、DMA-BUF、驱动补丁 0001 和 0005、运行库与头文件、Python、普通用户规则。RKNPU3 关闭。未验证组件保持禁用 | 驱动绑定、双核掩码 0x3、三核 0x7、并发和错误恢复 |
+| H4 | H1，P0 | recipes-multimedia、内核元包、multimedia.inc。优先复用现有 MPP、librga 1.10.6、GStreamer 插件 | 单包、SONAME、开发头、插件加载与软件路径。核实 RGA2 ioctl、格式和 DMA-BUF，未经验证不得复制 RGA3 的 rockchip-rga-abi 1.3.13 声明 | H.264/H.265、转换结果、硬件路径、泄漏及 IOMMU |
+| H5 | H1，P0 | gpu.inc、内核片段、固件和图形依赖。保留 CM5 Panthor。RK3576 优先评估 Panfrost 与 Mesa，验证失败再评估厂商路线 | 检查真实 GPU 匹配、编译配置、DRI/EGL/GBM、固件和驱动互斥。只选已确认的实现，桌面与渲染分开 | render 节点、离屏 EGL、排除软件回退，HDMI 交 H9 |
+| H6 | H4，P0 | CamIO 上游及 meta-roboforge-camera。分离通用帧发布、UnixFD、预览、SCAM、Camera API 与 ISP30 元包。修正 RGA3 固定核心 | 通用组件独立安装。先评估现有 ioctl，再评估 librga。RGA2 格式、对齐、越界、拒绝路径、ARM64 测试帧及生命周期，保持 RGA3 | 持续 DMA-BUF 传递和图像正确性 |
+| H7 | H3、H4、H6 公共 API，P1 | YOLO、LLM 各自的转换器、运行程序及模型清单，集成模块白名单与模型配方 | 显式模型目标、错误平台与越界核心拒绝。保持命令与服务一致，默认无权重、无自动启动 | 真实模型结果、吞吐、4 GB 内存压力与不足时行为 |
+| H8 | H6，P1 | 复用 CamIO 已有 ISP39 后端。按 RF_ISP 选择 ISP30/39 头、库、CSI 包。驱动配方管理版本 | 可信授权来源、独立构建、元数据布局、错误 ABI 拒绝和 ISP30 回归。IQ 跟随具体模组，OV13850 疑点见独立 BSP 固件记录 | RAW、3A、校准和连续出帧 |
+| H9 | 各自驱动批次，P1 | 独立 BSP。先核 PMIC、OPP、时钟、IOMMU 与 eMMC/串口，再分设备启用 NPU、媒体、GPU、显示、通信和 CSI | 使用现有 SoC DTSI，核心板接供电与固定资源，载板接 PHY、GPIO、连接器和传感器。逐项核对 DTB、资源与冲突。无接线证据不批量打开节点 | 按硬件逐项上板，再测温度、IRQ 和组合负载 |
+| H10 | H1–H9 对应要求均成立，P0 | 将有效公共项收回 full.yml，迁移本地继承和指南，退出 full-common 与 full-yr7635 新建入口，保留历史交付读取 | 三板 minimal/full 的 show 和 plan。仅改 board 即选择对应实现。对比包版本、账户、SSH、服务、启动和更新。无隐式降级 | 三板分别授权整盘，实板和性能单列 |
+
+## 执行和回撤
+
+- 每批先检查各仓库分支、索引和改动，审查差异，运行 `./build.sh test` 并记录跳过项。涉及产品或 Layer 时串行执行 show 和 plan，驱动包只构建目标 recipe。独立工程先验证再更新集成版本引用。经明确授权逐批提交到本地，单独记录各仓库回撤点。
+- 验收分为 V1 主机及原生计划、V2 实际单包、V3 整盘及离线、V4 硬件功能、V5 性能与稳定性。H1 本阶段要求 V1，H2–H8 要求适用的 V2。QEMU 仅证明用户空间路径。无实板时保留 V4/V5 待验状态。
+- 可选整盘检查点为 H1 后的 minimal、H2–H5 后的开发配方和 H10 的统一 Full。本轮不授权整盘、刷写、部署或实板操作。不以旧镜像、解包内容或交付物为构建输入。
+- 保持默认密码认证、登录密钥生命周期、首启主机身份、单项零等待 extlinux、独立 BOOT 与可维护内核。驱动版本与补丁归配方。SoC 声明实现，BSP 提供接线，产品只声明所需功能。沿用现有 YAML、kas、BitBake overrides 与 Debian 依赖，不增加通用覆盖语言或驱动数据库。
+
+## 三板推进与回撤点
+
+CM5 Base、MiniCore V2 和 YR7635 同等纳入每批适用的检查。MiniCore V2 复用 CM5 核心板及 RK3588S 驱动，保留独立 BSP、启动策略与外设。H1 覆盖默认 I2C5、显式 UART1 互斥、unattended 引导和双网口策略。H2–H5 两块 CM5 的软件栈和 CPU 策略一致，分开检查 DTB、启动元包及板级 I/O。H6–H8 核对 MiniCore 的 OV13855 和 IQ 选择，不能泄漏到 Base。H9 分别验收 CAN、IMU/UART、以太网、无线和 CSI。H10 三板逐个验收，缺少独立 BSP 必须报告，不用 Base 的结果替代。
+
+- 集成基线 `3e0e7ae`，YR7635 BSP `b109ee8`，MiniCore V2 固定提交 `b172274`。前两项在本轮补交，历史镜像仍按原始快照记录。恢复时从对应提交建立独立工作区，勿覆盖现有工作树。
