@@ -105,7 +105,7 @@ if [[ ${1:-all} != full ]]; then
                     "KERNEL_NAME_PROVIDED=\"6.12.69-rf-rk3576-$profile\"" 'KERNEL_IMAGE_PKG=""'; do
             expect "$metadata" "$item"
         done
-        [[ $metadata != *orangepi* && $metadata != *rk3588* && $metadata != *roboforge-cm5* ]]
+        [[ $metadata != *orangepi* && $metadata != *rk3588* && $metadata != *roboforge-cm5* && $metadata != *isolcpus* ]]
         ./build.sh fixture plan "rk3576-$profile"
     done
     loader=$(./build.sh fixture show rk3576-standard u-boot-rockchip)
@@ -122,6 +122,7 @@ if [[ ${1:-all} != full ]]; then
     for item in rockchip-rkaiq rockchip-rknn rockchip-rkllm rk-camio gnome-shell docker.io; do
         [[ $metadata != *"$item"* ]] || { echo "Unexpected runtime package: $item" >&2; exit 1; }
     done
+    expect "$metadata" "nohz_full=6-7 irqaffinity=0-5 isolcpus=managed_irq,6-7"
     ./build.sh fixture plan robot-runtime
 fi
 

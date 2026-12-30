@@ -1,4 +1,8 @@
 # SPDX-License-Identifier: GPL-3.0-or-later
-# Only the CM5 provider declares this topology.
-RF_BOOT_EXTRA = " nohz_full=6-7 irqaffinity=0-5 isolcpus=managed_irq,6-7"
-IMAGE_INSTALL:append = " roboforge-cm5-realtime"
+RF_BOOT_EXTRA = " ${RF_RT_BOOT}"
+IMAGE_INSTALL:append = " ${RF_RT_PACKAGE}"
+
+python () {
+    if not d.getVar("RF_RT_PACKAGE") or not d.getVar("RF_RT_BOOT"):
+        bb.fatal("CPU isolation requires a platform policy")
+}

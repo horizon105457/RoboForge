@@ -286,6 +286,20 @@ class Profiles(unittest.TestCase):
             with self.assertRaisesRegex(ValueError, "does not provide"):
                 self.config("minimal", board="rk3576-soc", build={"target": target})
 
+    def test_preemption_does_not_select_cpu_isolation(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            path = Path(tmp) / "kernel.yml"
+            data = {"board": "rk3576-soc", "build": {"target": "kernel"},
+                    "kernel": {"preemption": "rt"}, "features": {"realtime": {"mode": "shared"}}}
+            path.write_text(yaml.safe_dump(data))
+            header = resolve(path)[1]["local_conf_header"]["zz_rf_product"]
+            self.assertIn('RF_KERNEL_PROFILE = "rt"', header)
+            self.assertNotIn("features/realtime.inc", header)
+            data["features"]["realtime"]["mode"] = "isolated"
+            path.write_text(yaml.safe_dump(data))
+            with self.assertRaisesRegex(ValueError, "unsupported realtime mode"):
+                resolve(path)
+
     def test_carriers_share_only_the_module(self):
         for name in ("orangepi-cm5-base", MINI):
             data = yaml.safe_load((ROOT / f"config/boards/{name}.yml").read_text())

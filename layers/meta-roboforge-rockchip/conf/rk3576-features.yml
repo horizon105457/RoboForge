@@ -1,0 +1,4 @@
+# SPDX-License-Identifier: GPL-3.0-or-later
+# RT kernel compilation is independent of any board scheduling policy.
+realtime:
+  modes: [shared]

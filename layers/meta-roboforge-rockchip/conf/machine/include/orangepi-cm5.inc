@@ -23,3 +23,7 @@ IMAGE_CLASSES += "${@bb.utils.contains('IMAGE_FSTYPES', 'wic', 'rockchip-extlinu
 RF_WIFI_FIRMWARE ??= "linux-firmware-realtek"
 IMAGE_PREINSTALL:append = "${@' ' + d.getVar('RF_WIFI_FIRMWARE') if d.getVar('RF_WIFI') == '1' else ''}"
 RF_DEVICE_GROUPS:append = " dialout video render audio"
+
+# The package and the boot arguments describe the same CM5 CPU partition.
+RF_RT_PACKAGE = "roboforge-cm5-realtime"
+RF_RT_BOOT = "nohz_full=6-7 irqaffinity=0-5 isolcpus=managed_irq,6-7"
