@@ -4,6 +4,11 @@
   SoC metadata selects compatible implementations. Recipes own driver
   versions and ABI checks. Preemption does not select CPU isolation.
 
+- Treat the [RGA ABI](full-convergence.md#rga-放行条件) as a versioned
+  kernel interface. Qualify the kernel and plugin off board before building
+  an image. Verify actual conversion, buffer handling and stability on each
+  board before claiming acceleration.
+
 - Use [Mesa on both Rockchip families](desktop.md#gpu). Products select
   `features.gpu.enabled`. The SoC sets `RF_GPU_DRIVER` for its DRM interface.
   RK3588S uses Panthor with CSF firmware. RK3576 uses Panfrost with the

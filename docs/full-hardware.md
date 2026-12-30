@@ -128,7 +128,7 @@ CM5 Base、MiniCore V2 和 YR7635 同等纳入每批适用的检查。MiniCore V
 当前 `./build.sh show full --board RK3576-yr7635` 在取源前因 rkrobot-yolo 不兼容而失败。即使只解除这一项，仍有其他模块与硬件条件。保留 full-yr7635 和 full-common。不得通过更名、修改机型白名单或减少包来绕过验收。
 
 1. 分别审查候选组件的公开可获取性与使用条件。确认后更新固定版本，验证两种 SoC 的应用单包，并按 H8 接入 CSI。继续保留无权重、无自动启动。
-2. 在独立 BSP 逐组核对电源、时钟和板级资源。分别验证 RK3576 RGA2 与 RK3588S RGA3 的像素结果、DMA-BUF 导入释放和内存限制。确认后再决定是否提供同一 RGA ABI。MiniCore V2 继续独立验收。
+2. 在独立 BSP 逐组核对电源、时钟和板级资源。分别验证 RK3576 RGA2 与 RK3588S RGA3 的像素结果、DMA-BUF 导入释放和内存限制。软件 ABI 由 [F2](full-convergence.md#rga-放行条件) 单独判定。MiniCore V2 继续独立验收。
 3. 满足功能契约后合并 full 配方。三板仅覆盖 board，分别执行 show、plan、经单独授权的整盘和板级验收。以最终配置和交付元数据核验，不按配方名推断能力。
 
 本轮普通主机测试 187 项，164 项通过，23 项缺样本。指定可信包后 186 项通过，只有 test_camera_dependency_graphs 缺少独立 ROS 相机包。两份变更前的开发镜像通过更新后的离线检查，Base 1,616 包、YR7635 1,589 包。它们不含本次新增实现。

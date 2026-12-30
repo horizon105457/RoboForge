@@ -4,8 +4,10 @@ Follow [F1–F10](full-convergence.md) for the remaining Full integration work.
 See [H1–H10](full-hardware.md) for product selection and hardware qualification across CM5 Base, MiniCore V2 and YR7635.
 
 Before merging Full, validate published component revisions and package
-the selected CSI backend. Qualify the two RGA generations and enable YR7635
-resources one group at a time. Retain separate acceptance for MiniCore V2.
+the selected CSI backend. Check the RGA interface and package dependencies
+offline. Review YR7635 RGA2 and its IOMMUs before building a hardware test
+image. Qualify actual conversion on each carrier, including MiniCore V2.
+Follow [S1–S5](full-convergence.md#构建空间治理) before allocating image space.
 
 Track [RK3576 package and board qualification](platform-architecture.md) separately.
 Review firmware terms before bootloader builds. Add board targets only after
