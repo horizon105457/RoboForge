@@ -3,3 +3,5 @@ require conf/machine/include/rockchip-common.inc
 MACHINEOVERRIDES =. "rk3576:"
 RF_SOC_FAMILY = "rk3576"
 RF_SOC = "rk3576"
+RF_RT_PACKAGE = "roboforge-rk3576-realtime"
+RF_RT_BOOT = "nohz_full=6-7 irqaffinity=0-5 isolcpus=managed_irq,6-7"

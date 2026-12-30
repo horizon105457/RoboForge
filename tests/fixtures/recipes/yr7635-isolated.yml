@@ -1,0 +1,4 @@
+# SPDX-License-Identifier: GPL-3.0-or-later
+extends: [../../../config/products/full-yr7635.yml]
+features:
+  realtime: {mode: isolated}

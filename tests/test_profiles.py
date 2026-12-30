@@ -160,8 +160,9 @@ class Profiles(unittest.TestCase):
                      "npu.inc", "multimedia.inc", "orangepi-cm5"):
             self.assertNotIn(item, yr)
         self.assertIn('RF_FEATURES = "apt gstreamer opencv ros2 docker desktop"', yr)
-        with self.assertRaises(ValueError):
-            self.config("full-yr7635", features={"realtime": {"mode": "isolated"}})
+        isolated = self.config("full-yr7635", features={"realtime": {"mode": "isolated"}})
+        self.assertIn("require conf/features/realtime.inc", isolated)
+        self.assertNotIn("orangepi-cm5", isolated)
 
     def test_network_time_defaults_and_opt_out(self):
         for product in ("minimal", "full"):

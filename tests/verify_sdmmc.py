@@ -380,9 +380,15 @@ def check_development_policy(root, installed):
         require(b"Type: symlink" in inspect(root, "stat " + unit), "telemetry agent not enabled")
 
 
-def check_cm5_runtime(root, installed, config, menu):
-    require({"roboforge-cm5-realtime", "linux-firmware-realtek"} <= installed.keys(),
-            "missing CM5 policy or firmware")
+def check_cpu_policy(root, installed, config, menu, machine):
+    package = "roboforge-rk3576-realtime" if machine == YR7635 else "roboforge-cm5-realtime"
+    selected = {"roboforge-rk3576-realtime", "roboforge-cm5-realtime"}.intersection(installed)
+    if not selected:
+        check_shared_cpus(menu)
+        return
+    require(selected == {package}, "wrong CPU policy package")
+    for symbol in ("NO_HZ_FULL", "RCU_NOCB_CPU", "CPU_ISOLATION", "CPUSETS"):
+        require(f"CONFIG_{symbol}=y" in config.splitlines(), symbol)
     for path, value in (
             ("etc/systemd/system.conf.d/60-roboforge.conf", "CPUAffinity=0-5"),
             ("etc/systemd/system/roboforgert.slice", "AllowedCPUs=6-7"),
@@ -391,21 +397,28 @@ def check_cm5_runtime(root, installed, config, menu):
     for name in ("system", "machine", "user"):
         path = f"/etc/systemd/system/{name}.slice.d/60-roboforge.conf"
         require(b"AllowedCPUs=0-5" in inspect(root, "cat " + path), path)
-    for symbol in """USB_RTL8152 NO_HZ_FULL RCU_NOCB_CPU RTW88_8821CU FW_LOADER_COMPRESS_ZSTD
+    for arg in ("nohz_full=6-7", "irqaffinity=0-5", "isolcpus=managed_irq,6-7"):
+        require(arg in menu.split(), arg)
+    if machine == YR7635:
+        policy = inspect(root, "cat /etc/tmpfiles.d/60-roboforge-cpu.conf")
+        require(b"cpufreq" not in policy and b"cpuidle" not in policy, "unexpected CPU tuning")
+
+
+def check_cm5_runtime(root, installed, config):
+    require("linux-firmware-realtek" in installed, "missing CM5 firmware")
+    for symbol in """USB_RTL8152 RTW88_8821CU FW_LOADER_COMPRESS_ZSTD
                      CAN_ROCKCHIP_CANFD INV_ICM45600_I2C CPU_IDLE CPU_FREQ_GOV_PERFORMANCE
                      CPU_FREQ_GOV_SCHEDUTIL""".split():
         require(re.search(rf"^CONFIG_{symbol}=[ym]$", config, re.M), symbol)
-    for arg in ("nohz_full=6-7", "irqaffinity=0-5", "isolcpus=managed_irq,6-7"):
-        require(arg in menu.split(), arg)
     firmware = "/usr/lib/firmware/rtw88/rtw8821c_fw.bin.zst"
     require(inspect(root, "cat " + firmware).startswith(bytes.fromhex("28b52ffd")), firmware)
-    print("CM5 development policy, CPU domain and RTL8821CU firmware passed")
+    print("CM5 development policy and RTL8821CU firmware passed")
 
 
 def check_shared_cpus(menu):
     for arg in menu.split():
         require(not arg.startswith(("nohz_full=", "irqaffinity=", "isolcpus=")),
-                "unexpected CPU partition on YR7635")
+                "unexpected CPU partition in shared mode")
 
 
 def robot_smoke(root, work, libs, installed, config, menu, user, info, machine):
@@ -450,10 +463,8 @@ def robot_smoke(root, work, libs, installed, config, menu, user, info, machine):
                      VETH NF_CONNTRACK NF_NAT NF_TABLES NFT_COMPAT NFT_MASQ NFT_CT NFT_NAT
                      NETFILTER_XT_MATCH_ADDRTYPE""".split():
         require(re.search(rf"^CONFIG_{symbol}=[ym]$", config, re.M), symbol)
-    if machine == YR7635:
-        check_shared_cpus(menu)
-    else:
-        check_cm5_runtime(root, installed, config, menu)
+    if machine != YR7635:
+        check_cm5_runtime(root, installed, config)
     # Exercise the target headers, libraries and interpreter without a ROS graph.
     for source in ("/usr/include/opencv4", "/opt/ros/jazzy"):
         extract_tree(root, source, work)
@@ -752,7 +763,7 @@ def check_product(root, installed, info, desktop, profile):
         missing = set(requested) - set(installed)
         require(not missing, f"missing product packages: {sorted(missing)}")
         for package in ("rkrobot-yolo-model", "rkrobot-llm-model", "telemetry-receiver",
-                        "rk-camio-full", "rockchip-rknn-lite2", "roboforge-cm5-realtime",
+                        "rk-camio-full", "rockchip-rknn-lite2", "roboforge-cm5-realtime", "roboforge-rk3576-realtime",
                         "rockchip-gpu-firmware", "gstreamer1.0-rockchip1", "rkrobot-yolo", "rkrobot-llm"):
             require(package not in installed or package in requested, "unexpected package: " + package)
         if "docker.io" in requested:
@@ -971,6 +982,7 @@ def main():
         require(not inspect(root, "cat /boot/extlinux/extlinux.conf"), "duplicate menu on rootfs")
         installed = check_inventory(inventory / image.name, inspect(root, "cat /var/lib/dpkg/status").decode())
         check_product(root, installed, metadata, args.desktop, profile)
+        check_cpu_policy(root, installed, config_text, menu, machine)
         check_module_configs(root, installed, metadata.get("module_configs", {}), args.require_config)
         check_station(root, installed, info or {})
         if info and "wifi_powersave" in info:

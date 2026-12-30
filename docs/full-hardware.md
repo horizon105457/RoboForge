@@ -62,3 +62,9 @@ CM5 Base、MiniCore V2 和 YR7635 同等纳入每批适用的检查。MiniCore V
 - V1 完成。三板 minimal、两块 CM5 的 full、YR7635 的 full-yr7635 均通过原生 show 和 plan，MiniCore UART1 变体另验。默认 I2C5、unattended、minicore-network、IMU 和 camera-iq-ov13855 选择正确。统一 full 指向 RK3576 时仍在取源前拒绝未提供的能力。
 - 主机及可信包样本共 179 项。首次带样本跳过 4 项，另以 Base Full 中的公共包单独复测通过 3 项。剩余 ROS 相机依赖图缺独立包样本。覆盖配方更名、板名兼容、手改等价、跨板恢复、错误导出及 Docker 账户策略。两份历史 Full 交付通过新板名离线复验，含 ARM64 robot、mDNS 及 Base inference。新镜像尚未构建。
 - 根 PARTUUID 从配方名派生改为按内部板型、内核、激活功能和模块名派生。升级后首次改变，软件选择相同的复制配方仍可能共享标识。重试时重复原板型参数，旧版缺少板型记录的 build/ 需先移存。新交付以实际请求包、启动策略和硬件元数据验收，历史镜像保留旧检查。
+
+## H2 结果
+
+- V1/V2 完成。CM5 两板 full、YR7635 开发配方 shared 和 isolated 变体均通过 show/plan。隔离模式保留 ttyFIQ0 与 RK3576 earlycon。仅 SoC 内核目标不开放镜像级策略。原 full-yr7635 默认仍为 shared，可通过派生配置显式选择 `features: {realtime: {mode: isolated}}`，参考 [测试配方](../tests/fixtures/recipes/yr7635-isolated.yml)。
+- 在独立快照分别以 MiniCore V2 和 YR7635 构建 roboforge-cm5-realtime 和 roboforge-rk3576-realtime。解包核对 systemd 依赖、管理器、三个普通 slice、实时 slice 和工作队列 3f。既有 RK3576 RT 内核包确认 CPU_ISOLATION、NO_HZ_FULL、RCU_NOCB_CPU、CPUSETS 均内建。
+- 固定内核 008bd5ef 的 rk3576.dtsi 描述四个 A53 和四个 A72，后四核共享 cluster1 OPP。暂选 0–5 处理普通任务、6–7 留给实时负载。仅 CM5 保留 policy6 和 idle 调整。RK3576 调频、逻辑 CPU 编号、实际 IRQ 与延迟仍需实板确认。

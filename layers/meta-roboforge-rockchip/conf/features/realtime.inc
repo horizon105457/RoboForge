@@ -1,5 +1,5 @@
 # SPDX-License-Identifier: GPL-3.0-or-later
-RF_BOOT_EXTRA = " ${RF_RT_BOOT}"
+RF_BOOT_EXTRA:append = " ${RF_RT_BOOT}"
 IMAGE_INSTALL:append = " ${RF_RT_PACKAGE}"
 
 python () {

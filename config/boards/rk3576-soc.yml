@@ -4,5 +4,5 @@ kas: kas/rk3576-soc.yml
 soc_family: rk3576
 series: ["6.12"]
 hardware: {}
-features: [layers/meta-roboforge-rockchip/conf/rk3576-features.yml]
+features: [layers/meta-roboforge-rockchip/conf/kernel-features.yml]
 targets: {kernel: linux-rockchip}

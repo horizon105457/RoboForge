@@ -5,6 +5,7 @@ from pathlib import Path
 import struct
 import tempfile
 import unittest
+from unittest.mock import patch
 import uuid
 
 from scripts.product import ROOT, resolve
@@ -45,6 +46,20 @@ class YR7635(unittest.TestCase):
         for setting in ("isolcpus=managed_irq,6-7", "nohz_full=6-7", "irqaffinity=0-5"):
             with self.assertRaisesRegex(ValueError, "CPU partition"):
                 verify.check_shared_cpus(args + " " + setting)
+
+    def test_cpu_policy_requires_matching_package_and_boot(self):
+        config = "\n".join(f"CONFIG_{key}=y" for key in ("NO_HZ_FULL", "RCU_NOCB_CPU", "CPU_ISOLATION", "CPUSETS"))
+        menu = "earlycon=uart8250,mmio32,0x2ad40000 nohz_full=6-7 irqaffinity=0-5 isolcpus=managed_irq,6-7"
+        package = {"roboforge-rk3576-realtime"}
+        files = b"CPUAffinity=0-5 AllowedCPUs=6-7 AllowedCPUs=0-5 workqueue/cpumask - - - - 3f"
+        with patch.object(verify, "inspect", return_value=files) as inspect:
+            verify.check_cpu_policy(None, package, config, menu, BOARD)
+            for pkgs, boot in ((set(), menu), ({"roboforge-cm5-realtime"}, menu), (package, "console=ttyFIQ0")):
+                with self.assertRaises(ValueError):
+                    verify.check_cpu_policy(None, pkgs, config, boot, BOARD)
+            inspect.return_value = files + b" cpufreq/policy6"
+            with self.assertRaisesRegex(ValueError, "unexpected CPU tuning"):
+                verify.check_cpu_policy(None, package, config, menu, BOARD)
 
     def test_wic_loader_and_filesystems(self):
         def layout(name):
