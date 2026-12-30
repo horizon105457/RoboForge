@@ -3,12 +3,12 @@ require conf/machine/include/rockchip-common.inc
 MACHINEOVERRIDES =. "rk3588:"
 RF_SOC_FAMILY = "rk3588"
 require conf/machine/include/rockchip-media.inc
-RF_GPU_STACK = "panthor"
+RF_GPU_DRIVER = "panthor"
 RF_NPU_STACK = "rknpu2"
 RF_NPU_CORES = "3"
 RF_MODEL_PLATFORM = "rk3588"
 RF_ISP = "isp30"
-MACHINEOVERRIDES =. "${RF_GPU_STACK}:${RF_NPU_STACK}:"
+MACHINEOVERRIDES =. "${RF_GPU_DRIVER}:${RF_NPU_STACK}:"
 
 RF_UBOOT_REV = "62664149589378c247895ec8ab3d2db9e7439e57"
 PREFERRED_PROVIDER_virtual/bootloader = "u-boot-rockchip"

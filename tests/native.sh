@@ -11,6 +11,21 @@ expect() {
     fi
 }
 
+expect_gpu() {
+    local metadata=$1 driver=$2 item
+    expect "$metadata" "RF_GPU_DRIVER=\"$driver\""
+    for item in libgl1-mesa-dri libegl-mesa0 libgbm1; do
+        expect "$metadata" "$item"
+    done
+    grep -Eq '^RF_FEATURES="([^"]* )?gpu( |")' <<< "$metadata"
+    grep -Eq '^RF_LOGIN_GROUPS="([^"]* )?render( |")' <<< "$metadata"
+    if [[ $driver == panthor ]]; then
+        expect "$metadata" rockchip-gpu-firmware
+    else
+        [[ $metadata != *rockchip-gpu-firmware* && $metadata != *panthor* ]]
+    fi
+}
+
 telemetry_pin() {
     python3 -B -c 'import json, shlex, sys
 line = next(line for line in sys.stdin if line.startswith("RF_MODULE_INPUTS="))
@@ -114,10 +129,7 @@ if [[ ${1:-all} == all ]]; then
         [[ $metadata != *rk-camio* && $metadata != *rockchip-gpu-firmware* ]]
         ./build.sh fixture plan yr7635-media
         metadata=$(./build.sh fixture show yr7635-gpu)
-        for item in 'RF_GPU_STACK="panfrost"' libgl1-mesa-dri libegl-mesa0 libgbm1; do
-            expect "$metadata" "$item"
-        done
-        [[ $metadata != *rockchip-gpu-firmware* && $metadata != *panthor* ]]
+        expect_gpu "$metadata" panfrost
         ./build.sh fixture plan yr7635-gpu
         metadata=$(./build.sh fixture show yr7635-camio)
         for item in rk-camio-preview rkrobot-scam-source rkrobot-camera-dev; do
@@ -166,7 +178,7 @@ if [[ ${1:-all} != full ]]; then
             expect "$metadata" "$item"
         done
         [[ $metadata != *orangepi* && $metadata != *rk3588* && $metadata != *roboforge-cm5* && $metadata != *isolcpus* &&
-           $metadata == *'RF_NPU_STACK="rknpu2"'* && $metadata == *'RF_GPU_STACK="panfrost"'* && $metadata == *'RF_ISP="isp39"'* ]]
+           $metadata == *'RF_NPU_STACK="rknpu2"'* && $metadata == *'RF_GPU_DRIVER="panfrost"'* && $metadata == *'RF_ISP="isp39"'* ]]
         ./build.sh fixture plan "rk3576-$profile"
     done
     loader=$(./build.sh fixture show rk3576-standard u-boot-rockchip)
@@ -220,13 +232,14 @@ for product in "${products[@]}"; do
         [[ $metadata != *ros-jazzy* && $metadata != *docker.io* && $metadata != *rkrobot-yolo* && $metadata != *telemetry-agent* ]]
     else
         expect "$metadata" 'RF_HOME_MODELS="1"'
-        for item in 'RF_ISP="isp30"' 'RF_NPU_CORES="3"' 'RF_GPU_STACK="panthor"' 'RF_NPU_STACK="rknpu2"' \
+        expect_gpu "$metadata" panthor
+        for item in 'RF_ISP="isp30"' 'RF_NPU_CORES="3"' 'RF_NPU_STACK="rknpu2"' \
                     'RF_MODEL_PLATFORM="rk3588"' rockchip-rknn-runtime rockchip-rkllm rockchip-rga-dev; do
             expect "$metadata" "$item"
         done
         expect "$metadata" 'RF_FEATURE_DESKTOP_MODE="gnome"'
         for item in telemetry-agent libopencv-dev ros-jazzy-ros-base docker.io rk-camio-full rkrobot-yolo rkrobot-llm \
-                    gdm3 gnome-shell rockchip-gpu-firmware rockchip-rknn-lite2 python3-dronecan \
+                    gdm3 gnome-shell rockchip-rknn-lite2 python3-dronecan \
                     rkrobot-libcanard-dev ros-jazzy-rmw-zenoh-cpp libgstreamer1.0-dev; do
             expect "$metadata" "$item"
         done

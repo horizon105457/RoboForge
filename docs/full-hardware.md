@@ -37,7 +37,7 @@ H1 先支持覆盖与明确拒绝，现有 `full-yr7635` 是保留的开发入�
 | H2 | H1，P0 | Rockchip realtime.inc、现有 CM5 策略与 RK3576 策略共用安装逻辑。隔离参数追加，保留 earlycon | shared 无包无隔离参数。isolated 初选普通核 0–5、实时核 6–7。检查 IRQ、工作队列 3f、systemd slice、串口。RK3576 不复制 policy6 或固定空闲状态 | 核对频率域、IRQ、空载与组合负载延迟 |
 | H3 | H1，P0 | rk3576.cfg、RKNPU 内核补丁、recipes-npu、npu.inc、模型平台及权限。分别验证现有 RKNN 2.5.0 与 RKLLM 1.2.3 | 两种内核包、DRM GEM、IOMMU、DMA-BUF、驱动补丁 0001 和 0005、运行库与头文件、Python、普通用户规则。RKNPU3 关闭。未验证组件保持禁用 | 驱动绑定、双核掩码 0x3、三核 0x7、并发和错误恢复 |
 | H4 | H1，P0 | recipes-multimedia、内核元包、multimedia.inc。优先复用现有 MPP、librga 1.10.6、GStreamer 插件 | 单包、SONAME、开发头、插件加载与软件路径。核实 RGA2 ioctl、格式和 DMA-BUF，未经验证不得复制 RGA3 的 rockchip-rga-abi 1.3.13 声明 | H.264/H.265、转换结果、硬件路径、泄漏及 IOMMU |
-| H5 | H1，P0 | gpu.inc、内核片段、固件和图形依赖。保留 CM5 Panthor。RK3576 优先评估 Panfrost 与 Mesa，验证失败再评估厂商路线 | 检查真实 GPU 匹配、编译配置、DRI/EGL/GBM、固件和驱动互斥。只选已确认的实现，桌面与渲染分开 | render 节点、离屏 EGL、排除软件回退，HDMI 交 H9 |
+| H5 | H1，P0 | gpu.inc、内核片段、固件和图形依赖。统一 Mesa，CM5 选 Panthor，RK3576 选 Panfrost | 检查真实 GPU 匹配、编译配置、DRI/EGL/GBM、固件和驱动互斥。只选已确认的实现，桌面与渲染分开 | render 节点、离屏 EGL、排除软件回退，HDMI 交 H9 |
 | H6 | H4，P0 | CamIO 上游及 meta-roboforge-camera。分离通用帧发布、UnixFD、预览、SCAM、Camera API 与 ISP30 元包。修正 RGA3 固定核心 | 通用组件独立安装。先评估现有 ioctl，再评估 librga。RGA2 格式、对齐、越界、拒绝路径、ARM64 测试帧及生命周期，保持 RGA3 | 持续 DMA-BUF 传递和图像正确性 |
 | H7 | H3、H4、H6 公共 API，P1 | YOLO、LLM 各自的转换器、运行程序及模型清单，集成模块白名单与模型配方 | 显式模型目标、错误平台与越界核心拒绝。保持命令与服务一致，默认无权重、无自动启动 | 真实模型结果、吞吐、4 GB 内存压力与不足时行为 |
 | H8 | H6，P1 | 复用 CamIO 已有 ISP39 后端。按 RF_ISP 选择 ISP30/39 头、库、CSI 包。驱动配方管理版本 | 可信授权来源、独立构建、元数据布局、错误 ABI 拒绝和 ISP30 回归。IQ 跟随具体模组，OV13850 疑点见独立 BSP 固件记录 | RAW、3A、校准和连续出帧 |
@@ -84,9 +84,13 @@ CM5 Base、MiniCore V2 和 YR7635 同等纳入每批适用的检查。MiniCore V
 
 ## H5 结果
 
+三板使用[统一 GPU 验收标准](desktop.md#gpu)，按板记录结果。统一 Mesa 后，两块 CM5 的 full、yr7635-gpu、full-yr7635 和 minimal 共五组 show/plan 通过。两平台已有 RT 内核包的模块、索引和驱动互斥检查通过。旧版 CM5 Base 和 YR7635 开发镜像通过离线复核，后者未选 GPU。新交付字段通过测试样本验证。本次未构建整盘或上板。
+
+以下为 H5 初次构建证据。
+
 - V1 和 RT V2 通过。两块 CM5 继续使用 Panthor 和固件。YR7635 [GPU 变体](../tests/fixtures/recipes/yr7635-gpu.yml)使用 Panfrost，不安装 Panthor 固件。三板复用 Mesa DRI、EGL、GBM 和 render 组。四组 show/plan 通过，包含 YR7635 原软件配置。主机 184 项，163 项通过，21 项缺可选样本。
 - RK3576 RT 单包 6.12.69+rfr11 实际生成 panfrost.ko，modinfo 别名匹配 DTB 的 arm,mali-bifrost。MALI400、MALI_MIDGARD 和 DRM_PANTHOR 均未启用。保留 H3 配置并合入多核 RGA 导入生命周期补丁 0008。standard 本轮只验证至 r10。Noble ARM64 Mesa 25.2.8 包含 panfrost_dri.so 和 panthor_dri.so。模块别名和 DRI 文件只证明候选栈已具备加载条件。
-- GPU 节点仍关闭。启用前复核 RK806、mali-supply、双时钟、OPP 与电源域。实板需测 render 节点和离屏 EGL 渲染器，排除软件回退。GNOME 安装与显示输出独立验收。
+- YR7635 的 GPU 节点仍关闭。启用前复核 RK806、mali-supply、双时钟、OPP 与电源域。实板需测 render 节点和离屏 EGL 渲染器，排除软件回退。GNOME 安装与显示输出独立验收。
 
 ## H6 结果
 

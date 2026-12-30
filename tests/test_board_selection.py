@@ -57,6 +57,48 @@ class BoardSelection(unittest.TestCase):
             self.assertEqual(before, saved.read_bytes())
             fetch.assert_not_called()
 
+    def test_gpu_selection_and_legacy_metadata(self):
+        mesa = {"libgl1-mesa-dri", "libegl-mesa0", "libgbm1"}
+        firmware = {"rockchip-gpu-firmware"}
+        config = "CONFIG_DRM_PANFROST=m"
+        modules = b"kernel/drivers/gpu/drm/panfrost/panfrost.ko.zst:"
+        with patch.object(verify, "inspect", return_value=b"Type: symlink") as inspect:
+            for info in ({}, {"gpu_driver": None}):
+                verify.check_gpu(None, mesa, info, verify.YR7635, "", b"")
+            inspect.assert_not_called()
+            for info in ({"gpu_stack": "panfrost"}, {"gpu_driver": "panfrost"}):
+                verify.check_gpu(None, mesa, info, verify.YR7635, config, modules)
+                inspect.assert_called_with(None, "stat /usr/lib/aarch64-linux-gnu/dri/panfrost_dri.so")
+            for info, packages in (({"gpu_driver": "panthor"}, mesa),
+                                   ({"gpu_driver": None}, mesa | firmware),
+                                   ({"gpu_driver": "panfrost", "gpu_stack": "panthor"}, mesa)):
+                with self.assertRaises(ValueError):
+                    verify.check_gpu(None, packages, info, verify.YR7635, config, modules)
+
+    def test_gpu_requires_matching_kernel_and_mesa(self):
+        mesa = {"libgl1-mesa-dri", "libegl-mesa0", "libgbm1"}
+        for machine, driver, other in ((verify.YR7635, "panfrost", "panthor"),
+                                       (boards.board_key(BASE), "panthor", "panfrost")):
+            packages = mesa | ({"rockchip-gpu-firmware"} if driver == "panthor" else set())
+            config = f"CONFIG_DRM_{driver.upper()}=m"
+            modules = f"kernel/drivers/gpu/drm/{driver}/{driver}.ko:".encode()
+            info = {"gpu_driver": driver}
+            for conflict in ("MALI_MIDGARD", "DRM_" + other.upper(), "MALI400"):
+                with self.assertRaisesRegex(ValueError, "conflicting GPU"):
+                    verify.check_gpu_kernel(config + f"\nCONFIG_{conflict}=y", driver, modules)
+            with self.assertRaisesRegex(ValueError, "GPU driver mismatch"):
+                wrong = boards.board_key(BASE) if machine == verify.YR7635 else verify.YR7635
+                verify.check_gpu(None, packages, info, wrong, config, modules)
+            with self.assertRaisesRegex(ValueError, "module index"):
+                verify.check_gpu(None, packages, info, machine, config, b"")
+            for missing in mesa:
+                with self.assertRaisesRegex(ValueError, "Mesa packages"):
+                    verify.check_gpu(None, packages - {missing}, info, machine, config, modules)
+            with patch.object(verify, "inspect", return_value=b"") as inspect:
+                with self.assertRaisesRegex(ValueError, "DRI entry"):
+                    verify.check_gpu(None, packages, info, machine, config, modules)
+                inspect.assert_called_once_with(None, f"stat /usr/lib/aarch64-linux-gnu/dri/{driver}_dri.so")
+
     def test_verification_uses_declared_contents(self):
         with patch.object(verify, "inspect", side_effect=lambda _, key: b"uninitialized" if key.endswith(
                 "/etc/machine-id") else b""):

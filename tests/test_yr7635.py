@@ -142,18 +142,6 @@ class YR7635(unittest.TestCase):
         with self.assertRaises(ValueError):
             verify.check_yr7635_packages(None, packages, {}, "")
 
-    def test_panfrost_without_vendor_driver(self):
-        packages = {"libgl1-mesa-dri", "libegl-mesa0", "libgbm1"}
-        config = "CONFIG_DRM_PANFROST=m"
-        info = dict(gpu_stack="panfrost")
-        with patch.object(verify, "inspect", return_value=b"Type: symlink"):
-            verify.check_yr7635_packages(None, packages, info, config)
-            for conflict in ("MALI_MIDGARD", "DRM_PANTHOR", "MALI400"):
-                with self.assertRaises(ValueError):
-                    verify.check_yr7635_packages(None, packages, info, config + f"\nCONFIG_{conflict}=y")
-            with self.assertRaises(ValueError):
-                verify.check_yr7635_packages(None, packages - {"libgbm1"}, info, config)
-
     def test_board_record_and_menu(self):
         for profile in ("standard", "rt"):
             rel = "6.12.69-rf-rk3576-" + profile

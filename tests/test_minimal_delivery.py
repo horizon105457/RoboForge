@@ -9,7 +9,7 @@ import tempfile
 import unittest
 
 from scripts.product import ROOT
-from verify_sdmmc import boot_paths, check_kernel
+from verify_sdmmc import boot_paths, check_gpu_kernel, check_kernel
 
 
 LINUX = ROOT / "layers/meta-roboforge-rockchip/recipes-kernel/linux"
@@ -57,10 +57,10 @@ class RK3576Kernel(unittest.TestCase):
             for symbol in ("DRM", "ROCKCHIP_IOMMU", "DMA_SHARED_BUFFER", "ROCKCHIP_RKNPU",
                            "ROCKCHIP_RKNPU_DRM_GEM"):
                 self.assertIn(f"CONFIG_{symbol}=y", symbols, symbol)
-            self.assertIn("CONFIG_DRM_PANFROST=m", symbols)
-            self.assertNotRegex(config, r"(?m)^CONFIG_(ROCKCHIP_RKNPU3|MALI400|MALI_MIDGARD|DRM_PANTHOR)=[ym]$")
-            self.assertTrue(list((root / "lib/modules" / release).rglob("panfrost.ko*")))
-            self.assertTrue((root / "lib/modules" / release / "modules.dep").stat().st_size)
+            modules = root / "lib/modules" / release
+            check_gpu_kernel(config, "panfrost", (modules / "modules.dep").read_bytes())
+            self.assertNotRegex(config, r"(?m)^CONFIG_ROCKCHIP_RKNPU3=[ym]$")
+            self.assertTrue(list(modules.rglob("panfrost.ko*")))
 
 
 class BootPolicy(unittest.TestCase):
@@ -169,12 +169,15 @@ class MinimalPackages(unittest.TestCase):
         self.assertIn(b"\0boot_targets=mmc1 mmc0 nvme scsi usb\0", fit)
         self.assertIn(b"\0bootcmd=bootflow scan -bG\0", fit)
         self.assertIn(b"\0baudrate=1500000\0", fit)
-        symbols = (root / f"boot/config-{release}").read_text().splitlines()
+        config = (root / f"boot/config-{release}").read_text()
+        modules = root / "lib/modules" / release
+        check_gpu_kernel(config, "panthor", (modules / "modules.dep").read_bytes())
+        self.assertTrue(list(modules.rglob("panthor.ko*")))
+        symbols = config.splitlines()
         for name in ("PREEMPT_RT", "MMC_DW_ROCKCHIP", "MMC_SDHCI_OF_DWCMSHC",
                      "STMMAC_ETH", "REALTEK_PHY", "R8169", "RTW88_8821CU",
                      "INV_ICM45600_I2C", "VIDEO_OV13855"):
             self.assertTrue({f"CONFIG_{name}=y", f"CONFIG_{name}=m"}.intersection(symbols), name)
-        self.assertTrue((root / f"lib/modules/{release}/modules.dep").stat().st_size)
         for name, limit in (("idbloader.img", 8160), ("u-boot.itb", 8192)):
             size = (root / "usr/lib/u-boot" / MACHINE / name).stat().st_size
             self.assertTrue(0 < size <= limit * 1024)

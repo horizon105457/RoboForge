@@ -59,6 +59,7 @@ expect " $packages " ' linux-rf-orangepi-cm5-minicore-v2-i2c5-6.12-rt '
 ./build.sh fixture plan cm5-robot-rt-emmc
 
 metadata=$(./build.sh show full --board RK3588s-opiCM5-minicoreV2)
+expect_gpu "$metadata" panthor
 for item in rfminicore 'RF_BSP_VARIANT="i2c5"' roboforge-cm5-imu minicore-network camera-iq-ov13855 \
             rk-camio-full roboforge-cm5-realtime rkrobot-yolo rkrobot-llm; do
     expect "$metadata" "$item"

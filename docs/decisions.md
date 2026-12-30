@@ -4,6 +4,11 @@
   SoC metadata selects compatible implementations. Recipes own driver
   versions and ABI checks. Preemption does not select CPU isolation.
 
+- Use [Mesa on both Rockchip families](desktop.md#gpu). Products select
+  `features.gpu.enabled`. The SoC sets `RF_GPU_DRIVER` for its DRM interface.
+  RK3588S uses Panthor with CSF firmware. RK3576 uses Panfrost with the
+  hardware Job Manager. Keep the desktop and display choices independent.
+
 - Product recipes combine board selection and software overlays. Resolve
   `extends` in order, then apply local values. Maps merge recursively and
   lists replace previous lists. Apply an explicit `--board` last, before provider selection.

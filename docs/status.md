@@ -9,8 +9,10 @@ The published application revisions block full on RK3576 before fetching.
 
 RK3576 has package evidence for CPU isolation, RKNPU2, MPP, RGA, Panfrost,
 generic CamIO and ISP39. CamIO CSI, YOLO and LLM changes remain local
-candidates. The YR7635 accelerator nodes remain disabled. The latest
-offline suite passed 186 of 187 tests. The ROS camera graph lacked samples.
+candidates. Both platforms use [Mesa](desktop.md#gpu) with Panthor on
+RK3588S and Panfrost on RK3576. The YR7635 accelerator nodes remain
+disabled. With local package samples, 187 of 188 tests passed. The ROS
+camera dependency graph was skipped because its package sample was missing.
 
 The [earlier development images](platform-architecture.md#full) for CM5 Base
 and YR7635 passed offline rechecks. The earlier YR7635 standard image also

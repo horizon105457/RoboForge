@@ -667,7 +667,40 @@ def check_access(root, installed, user, public):
             and re.search(rb"User:\s+0\s+Group:\s+0\b", attrs), "network site configuration permissions")
 
 
-def check_session(root, config, menu, installed, mode, user, host_public):
+def check_gpu_kernel(config, driver, modules):
+    other = "PANTHOR" if driver == "panfrost" else "PANFROST"
+    require(f"CONFIG_DRM_{driver.upper()}=m" in config.splitlines(), "missing " + driver + " module")
+    require(not re.search(rf"^CONFIG_(DRM_{other}|MALI400|MALI_MIDGARD)=[ym]$", config, re.M),
+            "conflicting GPU drivers")
+    require(re.search(rf"^\S*/{driver}\.ko(?:\.(?:xz|gz|zst))?:", modules.decode(), re.M), "GPU module index")
+
+
+def check_gpu(root, installed, metadata, machine, config, modules):
+    firmware = "rockchip-gpu-firmware" in installed
+    # Early CM5 deliveries only identified GPU selection through the firmware.
+    driver = metadata.get("gpu_driver", metadata.get("gpu_stack", "panthor" if firmware else None))
+    require(metadata.get("gpu_stack", driver) == driver, "conflicting GPU metadata")
+    require(firmware == (driver == "panthor"), "GPU firmware mismatch")
+    if driver is None:
+        return
+    expected = "panfrost" if machine == YR7635 else "panthor"
+    require(driver == expected, "GPU driver mismatch")
+    check_gpu_kernel(config, driver, modules)
+    require({"libgl1-mesa-dri", "libegl-mesa0", "libgbm1"} <= set(installed), "missing Mesa packages")
+    entry = inspect(root, f"stat /usr/lib/aarch64-linux-gnu/dri/{driver}_dri.so")
+    require(b"Type: symlink" in entry or b"Type: regular" in entry, "missing Mesa DRI entry")
+    print("Mesa DRM driver in image:", driver)
+    if firmware:
+        for name, sha in (
+            ("/usr/lib/firmware/arm/mali/arch10.8/mali_csffw.bin",
+             "43c3c36b914c031d88ae152fd89019d8f99ad41d9879fb5ab7496ed13f7b378b"),
+            ("/usr/share/doc/rockchip-gpu-firmware/copyright",
+             "ebedc86d1767186a66dcb59ce8dcb97c5fd9ac10de2adaacad226714e4712f6d"),
+        ):
+            require(hashlib.sha256(inspect(root, "cat " + name)).hexdigest() == sha, name)
+
+
+def check_session(root, menu, installed, mode, user, host_public):
     managers = {"xfce4": "lightdm", "gnome": "gdm3"}
     manager = managers.get(mode)
     expected = {manager} if manager else set()
@@ -708,17 +741,6 @@ def check_session(root, config, menu, installed, mode, user, host_public):
         if mode == "cli":
             conf = "/etc/systemd/system/getty@tty1.service.d/60-roboforge.conf"
             require(("--autologin " + user).encode() in inspect(root, "cat " + conf), conf)
-    if "rockchip-gpu-firmware" in installed:
-        require("CONFIG_DRM_PANTHOR=m" in config and "libgl1-mesa-dri" in installed, "GPU stack")
-        require(b"Type: symlink" in inspect(root, "stat /usr/lib/aarch64-linux-gnu/dri/panfrost_dri.so"),
-                "Mesa Panfrost driver")
-        for name, sha in (
-            ("/usr/lib/firmware/arm/mali/arch10.8/mali_csffw.bin",
-             "43c3c36b914c031d88ae152fd89019d8f99ad41d9879fb5ab7496ed13f7b378b"),
-            ("/usr/share/doc/rockchip-gpu-firmware/copyright",
-             "ebedc86d1767186a66dcb59ce8dcb97c5fd9ac10de2adaacad226714e4712f6d"),
-        ):
-            require(hashlib.sha256(inspect(root, "cat " + name)).hexdigest() == sha, name)
     if "sshd-regen-keys" in installed or host_public:
         require("sshd-regen-keys" in installed, "SSH service missing")
         check_host_identity(root, host_public)
@@ -734,7 +756,7 @@ def check_session(root, config, menu, installed, mode, user, host_public):
     if "expand-on-first-boot" in installed:
         guard = "/etc/systemd/system/expand-on-first-boot.service.d/root-only.conf"
         require(b"ExecCondition=" in inspect(root, "cat " + guard), guard)
-    print("Session:", mode, target, "GPU firmware:", "rockchip-gpu-firmware" in installed)
+    print("Session:", mode, target)
 
 
 def check_kernel(rel, config, expected, family):
@@ -842,12 +864,6 @@ def check_yr7635_packages(root, installed, metadata, config):
     requested = set(metadata.get("requested_packages", []))
     npu = {"rockchip-npu-access", "rockchip-rknn-runtime", "rockchip-rknn-dev", "rockchip-rknn-lite2",
            "rockchip-rkllm", "rockchip-rkllm-dev"}
-    if metadata.get("gpu_stack"):
-        require(metadata["gpu_stack"] == "panfrost", "unexpected RK3576 GPU stack")
-        require("CONFIG_DRM_PANFROST=m" in config.splitlines() and not re.search(
-            r"^CONFIG_(DRM_PANTHOR|MALI400|MALI_MIDGARD)=[ym]$", config, re.M), "conflicting GPU drivers")
-        require({"libgl1-mesa-dri", "libegl-mesa0", "libgbm1"} <= set(installed), "missing Mesa packages")
-        require(inspect(root, "stat /usr/lib/aarch64-linux-gnu/dri/panfrost_dri.so"), "missing Panfrost DRI")
     selected = npu.intersection(installed)
     require(selected == npu.intersection(requested), "unexpected NPU packages")
     if selected:
@@ -1009,8 +1025,9 @@ def main():
             require(b"Type: regular" in inspect(boot, "stat " + path), path)
         config_text = inspect(boot, "cat /config-" + rel).decode()
         profile = check_kernel(rel, config_text, metadata.get("kernel"), (YR_CORE if yr else CM5)["soc_family"])
-        require(inspect(root, "cat /lib/modules/" + rel + "/modules.dep") or
-                inspect(root, "cat /usr/lib/modules/" + rel + "/modules.dep"), "module index")
+        modules = (inspect(root, "cat /lib/modules/" + rel + "/modules.dep") or
+                   inspect(root, "cat /usr/lib/modules/" + rel + "/modules.dep"))
+        require(modules, "module index")
         dtb = inspect(boot, "cat " + paths["fdt"])
         require(dtb[:4].hex() == "d00dfeed" and
                 dtb == (exports / Path(paths["fdt"]).name).read_bytes(), "DTB export mismatch")
@@ -1027,6 +1044,7 @@ def main():
         require(not inspect(root, "cat /boot/extlinux/extlinux.conf"), "duplicate menu on rootfs")
         installed = check_inventory(inventory / image.name, inspect(root, "cat /var/lib/dpkg/status").decode())
         check_product(root, installed, metadata, args.desktop, profile)
+        check_gpu(root, installed, metadata, machine, config_text, modules)
         check_cpu_policy(root, installed, config_text, menu, machine)
         check_module_configs(root, installed, metadata.get("module_configs", {}), args.require_config)
         check_station(root, installed, info or {})
@@ -1069,7 +1087,7 @@ def main():
             if info["ssh_host_mode"] != "firstboot":
                 host_public = bundled
             check_login(root, info["account"], image.parent / "login.pub")
-        check_session(root, config_text, menu, installed,
+        check_session(root, menu, installed,
                       args.desktop, args.autologin, host_public)
         if args.access:
             check_access(root, installed, args.access[0], Path(args.access[1]))
