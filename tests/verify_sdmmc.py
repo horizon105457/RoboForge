@@ -947,7 +947,7 @@ def check_yr7635_initrd(config, entries):
         require(entry in entries, "missing initramfs file " + entry)
 
 
-def check_yr7635_devices(board):
+def check_yr7635_devices(board, installed):
     def prop(node, key):
         return subprocess.check_output(["fdtget", board, node, key], text=True).strip()
 
@@ -959,6 +959,12 @@ def check_yr7635_devices(board):
                  "gpu", "rknpu", "rkisp"):
         expected = "okay" if name in ("sdhci", "i2c1", "tsadc") else "disabled"
         require(prop(prop("/__symbols__", name), "status") == expected, "unexpected DT status: " + name)
+    if "rk-camio-rga" in installed:
+        for name in ("rga2_core0", "rga2_core1"):
+            core = prop("/__symbols__", name)
+            mmu = prop("/__symbols__", name + "_mmu")
+            require(prop(core, "status") == prop(mmu, "status") == "okay" and
+                    prop(core, "iommus") == prop(mmu, "phandle"), "invalid RGA device: " + name)
 
 
 def check_cm5_devices(board, mux, installed, desktop, config):
@@ -1139,7 +1145,7 @@ def main():
             check_access(root, installed, args.access[0], Path(args.access[1]))
         board = exports / Path(paths["fdt"]).name
         if yr:
-            check_yr7635_devices(board)
+            check_yr7635_devices(board, installed)
             if desktop != "none":
                 print("YR7635 desktop checked in userspace only. Display and acceleration unverified.")
         else:
