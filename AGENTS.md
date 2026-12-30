@@ -45,8 +45,7 @@ change host permissions, install host packages or mount devices.
 - Local manuals, if present, have an index in private/reference/README.md.
   They are optional and excluded from Git. Do not link builds to them.
 - Protect nested Git, private data and unique artifacts. Confirm the scope of
-  cleanup. Use trash-put for existing files on this workspace. Stop on a
-  refusal and resolve it with the owner. Do not bypass it.
+  cleanup before removing files.
 - Stage only reviewed paths with explicit batch approval for Git changes.
   Obtain specific permission for commits, pushes and remote changes. Do not
   publish or change visibility. Do not accept licenses on anyone's behalf.
