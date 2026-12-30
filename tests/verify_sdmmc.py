@@ -937,6 +937,11 @@ def check_yr7635_packages(root, installed, metadata, config):
         camera.update({"rk-camio-full", "rk-camio-rga", "rk-camio-csi-isp39", "rockchip-rkaiq-isp39-runtime"})
         expected.update(camera - {"rkrobot-camera-dev"})
         require("gstreamer1.0-rockchip1" in installed, "missing SCAM media bridge")
+        # The ISP39 backend can ship before the carrier has a selected sensor.
+        for key in ("MEDIA_CONTROLLER", "VIDEO_V4L2_SUBDEV_API", "PHY_ROCKCHIP_CSI2_DPHY",
+                    "PHY_ROCKCHIP_SAMSUNG_DCPHY", "VIDEO_ROCKCHIP_CIF", "VIDEO_ROCKCHIP_ISP",
+                    "VIDEO_ROCKCHIP_ISP_VERSION_V39", "VIDEO_ROCKCHIP_VPSS", "VIDEO_ROCKCHIP_VPSS_V10"):
+            require(f"CONFIG_{key}=y" in config.splitlines(), "missing CSI support: " + key)
     require(camera.intersection(installed) == expected, "unexpected camera package")
     if {"rk-camio", "rk-camio-preview"}.intersection(installed):
         require("gstreamer1.0-rkrobot-unixfd" in installed, "missing CamIO UnixFD")
@@ -985,7 +990,8 @@ def check_yr7635_devices(board, installed, gpu_driver, *, hdmi=False):
     require(prop("/fiq-debugger", "status") == "okay" and
             prop("/fiq-debugger", "rockchip,serial-id") == "0", "FIQ console")
     for name in ("sdhci", "i2c1", "tsadc", "uart0", "sdmmc", "ufs", "gmac0", "gmac1", "can1",
-                 "rkisp"):
+                 "i2c6", "i2c9", "csi2_dcphy0", "csi2_dphy3", "mipi0_csi2", "mipi3_csi2",
+                 "rkcif", "rkisp", "rkvpss"):
         expected = "okay" if name in ("sdhci", "i2c1", "tsadc") else "disabled"
         require(prop(prop("/__symbols__", name), "status") == expected, "unexpected DT status: " + name)
     if hdmi:

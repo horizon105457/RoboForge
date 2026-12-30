@@ -1,5 +1,8 @@
 # CM5 相机模块
 
+YR7635 的 [ISP39 候选与 J16、J21 核对结果](full-convergence.md#f8-main-v20-相机)
+单独维护。两路传感器默认关闭，以下 CM5 的 ISP30 和模组 IQ 配置仅适用于 CM5。
+
 `minimal` 不含相机模块。`full` 从 [CamIO](https://github.com/horizon105457/camio) 的固定提交构建原生相机组件。独立 ROS 2 相机驱动不在默认产品中。
 
 | 开发仓 | 源码目录 | 交付包 | 职责 |

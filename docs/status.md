@@ -19,7 +19,9 @@ Panfrost interrupt mapping to r8 RGA2 support. GPU DVFS remains off. DTB r10 ena
 both NPU cores with the RK806 supply and IOMMU. DTB r11 adds MPP, two
 video encoder cores, one decoder and their IOMMUs. Both vendor firmware
 trees confirm the supply assignments. MAIN V20 DTB r12 routes VP0 to HDMI.
-The [display checks](desktop.md) cover the DTB and kernel only. Both SoCs' CamIO and
+The [display checks](desktop.md) cover the DTB and kernel only. DTB r13
+selects the J21 I2C pin group. [Both camera inputs](full-convergence.md#f8-main-v20-相机)
+stay disabled until a sensor and lens are selected. Both SoCs' CamIO and
 kernel metapackages passed separate offline APT simulations.
 With local package samples, 191 of 192 tests passed. The skipped ROS
 camera dependency graph passed separately using historical package metadata.

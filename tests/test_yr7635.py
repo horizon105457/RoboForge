@@ -154,10 +154,16 @@ class YR7635(unittest.TestCase):
         info = dict(requested_packages=sorted(requested), model_platform="rk3576")
         config = "\n".join(f"CONFIG_{key}=y" for key in (
             "ROCKCHIP_RKNPU", "ROCKCHIP_RKNPU_DRM_GEM", "ROCKCHIP_IOMMU", "DMA_SHARED_BUFFER",
-            "ROCKCHIP_MULTI_RGA", "ROCKCHIP_MPP_SERVICE", "ROCKCHIP_MPP_RKVENC2", "ROCKCHIP_MPP_RKVDEC2"))
+            "ROCKCHIP_MULTI_RGA", "ROCKCHIP_MPP_SERVICE", "ROCKCHIP_MPP_RKVENC2", "ROCKCHIP_MPP_RKVDEC2",
+            "MEDIA_CONTROLLER", "VIDEO_V4L2_SUBDEV_API", "PHY_ROCKCHIP_CSI2_DPHY",
+            "PHY_ROCKCHIP_SAMSUNG_DCPHY", "VIDEO_ROCKCHIP_CIF", "VIDEO_ROCKCHIP_ISP",
+            "VIDEO_ROCKCHIP_ISP_VERSION_V39", "VIDEO_ROCKCHIP_VPSS", "VIDEO_ROCKCHIP_VPSS_V10"))
         rules = b'DRIVERS=="RKNPU", GROUP="rknpu", MODE="0660"\n' * 2
         with patch.object(verify, "inspect", side_effect=lambda _, cmd: b"rknpu:x:" if "group" in cmd else rules):
             verify.check_yr7635_packages(None, installed, info, config)
+            for missing in config.splitlines():
+                with self.subTest(missing=missing), self.assertRaises(ValueError):
+                    verify.check_yr7635_packages(None, installed, info, config.replace(missing, ""))
             for name in installed:
                 with self.assertRaises(ValueError):
                     verify.check_yr7635_packages(None, installed - {name}, info, config)
