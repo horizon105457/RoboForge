@@ -951,25 +951,38 @@ def check_yr7635_devices(board, installed, gpu_driver):
     def prop(node, key):
         return subprocess.check_output(["fdtget", board, node, key], text=True).strip()
 
+    def enabled(name):
+        node = prop("/__symbols__", name)
+        require(prop(node, "status") == "okay", "disabled DT node: " + name)
+        return node
+
+    def with_mmu(name):
+        node = enabled(name)
+        require(prop(node, "iommus") == prop(enabled(name + "_mmu"), "phandle"),
+                "wrong IOMMU: " + name)
+        return node
+
     require(prop("/", "compatible").split()[0] == "yulong,yr7635-main-v20", "YR7635 DTB")
     require(prop("/aliases", "mmc0") == prop("/__symbols__", "sdhci"), "eMMC alias")
     require(prop("/fiq-debugger", "status") == "okay" and
             prop("/fiq-debugger", "rockchip,serial-id") == "0", "FIQ console")
     for name in ("sdhci", "i2c1", "tsadc", "uart0", "sdmmc", "ufs", "gmac0", "gmac1", "can1",
-                 "rknpu", "rkisp"):
+                 "rkisp"):
         expected = "okay" if name in ("sdhci", "i2c1", "tsadc") else "disabled"
         require(prop(prop("/__symbols__", name), "status") == expected, "unexpected DT status: " + name)
     if gpu_driver == "panfrost":
-        gpu = prop("/__symbols__", "gpu")
+        gpu = enabled("gpu")
         supply = prop("/__symbols__", "vdd_gpu_s0")
-        require(prop(gpu, "status") == "okay" and prop(gpu, "mali-supply") == prop(supply, "phandle")
+        require(prop(gpu, "mali-supply") == prop(supply, "phandle")
                 and prop(gpu, "interrupt-names") == "job mmu gpu", "invalid Panfrost device")
+    if "rockchip-rknn-runtime" in installed or "rockchip-rkllm" in installed:
+        npu = with_mmu("rknpu")
+        supply = prop("/__symbols__", "vdd_npu_s0")
+        require(prop(npu, "rknpu-supply") == prop(supply, "phandle")
+                and prop(npu, "interrupt-names") == "npu0_irq npu1_irq", "invalid RKNPU device")
     if "rk-camio-rga" in installed:
         for name in ("rga2_core0", "rga2_core1"):
-            core = prop("/__symbols__", name)
-            mmu = prop("/__symbols__", name + "_mmu")
-            require(prop(core, "status") == prop(mmu, "status") == "okay" and
-                    prop(core, "iommus") == prop(mmu, "phandle"), "invalid RGA device: " + name)
+            with_mmu(name)
 
 
 def check_cm5_devices(board, mux, installed, desktop, config):
