@@ -1,5 +1,9 @@
 # Release checks
 
+Track [RK3576 package and board qualification](platform-architecture.md) separately.
+Review firmware terms before bootloader builds. Add board targets only after
+the module, boot media, power and carrier wiring are identified.
+
 The [RC.1 candidate](status.md) passed offline image checks. Before
 claiming unattended completion, repeat full with a session that captures
 the launcher's final exit status. Board checks and distribution decisions

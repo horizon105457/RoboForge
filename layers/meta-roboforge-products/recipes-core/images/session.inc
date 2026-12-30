@@ -174,6 +174,12 @@ python roboforge_delivery() {
     import os
     info = {
         "machine": d.getVar("MACHINE"),
+        "soc_family": d.getVar("RF_SOC_FAMILY"),
+        "soc": d.getVar("RF_SOC"),
+        "som": d.getVar("RF_SOM"),
+        "bsp_variant": d.getVar("RF_BSP_VARIANT"),
+        "kernel_profile": d.getVar("RF_KERNEL_PROFILE"),
+        "model_platform": d.getVar("RF_MODEL_PLATFORM"),
         "modules": json.loads(d.getVar("RF_MODULE_INPUTS") or "{}"),
         "image": d.getVar("IMAGE_FULLNAME"),
         "kernel": d.getVar("KERNEL_NAME"),
@@ -193,7 +199,8 @@ python roboforge_delivery() {
     }
     origin = json.loads(d.getVar("RF_PROVENANCE"))
     if origin:
-        origin.update(linux=d.getVar("RF_LINUX_REV"), uboot=d.getVar("RF_UBOOT_REV"))
+        origin.update(linux=d.getVar("RF_LINUX_REV"), uboot=d.getVar("RF_UBOOT_REV"),
+                      rkbin=d.getVar("RF_RKBIN_REV"))
         info["provenance"] = origin
     if d.getVar("RF_CAMIO_GENERIC_CONFIG"):
         with open(d.getVar("RF_CAMIO_GENERIC_CONFIG"), "rb") as f:

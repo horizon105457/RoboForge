@@ -85,6 +85,7 @@ def extract(file, part, path):
     return re.search(r"Filesystem UUID:\s+(\S+)", info)[1]
 
 
+CM5 = dict(soc_family="rk3588", soc="rk3588s", som="orangepi-cm5", model_platform="rk3588")
 BOARD_TREES = {
     "orangepi-cm5-base": {"base": "rk3588s-orangepi-cm5-base"},
     "orangepi-cm5-minicore-v2": dict.fromkeys(("i2c5", "uart1"), "rk3588s-orangepi-cm5-minicore"),
@@ -238,7 +239,7 @@ def check_station(root, installed, info):
             "VIO socket or preview disabled")
 
 
-def check_models(root, installed):
+def check_models(root, installed, platform):
     """Stream model weights without invoking the inference services."""
     for kind, name, runtime in [("yolo", "model.rknn", "2.5.0"), ("llm", "model.rkllm", "1.2.3")]:
         package = f"rkrobot-{kind}-model"
@@ -247,7 +248,7 @@ def check_models(root, installed):
         folder = "/usr/share/roboforge/models/" + kind
         raw = inspect(root, f"cat {folder}/manifest.json")
         meta = json.loads(raw)
-        require(meta["platform"] == "rk3588" and meta["runtime"] == runtime and
+        require(meta["platform"] == platform and meta["runtime"] == runtime and
                 set(meta["artifacts"]) == {name}, package + " manifest")
         suffix = f'+r{meta["revision"]}.' + hashlib.sha256(raw).hexdigest()[:12]
         require(installed[package].endswith(suffix), package + " revision")
@@ -658,8 +659,8 @@ def check_session(root, config, menu, installed, mode, user, host_public):
     print("Session:", mode, target, "GPU firmware:", "rockchip-gpu-firmware" in installed)
 
 
-def check_kernel(rel, config, expected):
-    require(re.fullmatch(r"\d+\.\d+\.\d+-rf-rk3588-(rt|standard)", rel), "RK3588 release")
+def check_kernel(rel, config, expected, family):
+    require(re.fullmatch(rf"\d+\.\d+\.\d+-rf-{re.escape(family)}-(rt|standard)", rel), "kernel family")
     profile = rel.rsplit("-", 1)[1]
     require(not expected or rel == expected, "kernel metadata mismatch")
     require(("CONFIG_PREEMPT_RT=y" in config.splitlines()) == (profile == "rt"), "preemption mismatch")
@@ -707,6 +708,46 @@ def check_product(root, installed, product, info, desktop, profile):
         for unit in ("docker", "containerd"):
             require(b"Type: symlink" in inspect(root, f"stat /etc/systemd/system/multi-user.target.wants/{unit}.service"),
                     "missing autostart: " + unit)
+
+
+def check_cm5_metadata(info, machine, mux, profile):
+    tree = BOARD_TREES.get(machine, {}).get(mux)
+    require(tree, "unknown CM5 board or variant")
+    if info:
+        require(info.get("dtb") == tree + ".dtb", "delivery DTB mismatch")
+    expected = dict(CM5, bsp_variant=mux, kernel_profile=profile)
+    # Older deliveries predate these fields. Reject partial new records.
+    if expected.keys() & info.keys():
+        for key, value in expected.items():
+            require(info.get(key) == value, "delivery mismatch: " + key)
+
+
+def check_cm5_devices(board, mux, installed, desktop):
+    require(("roboforge-cm5-imu" in installed) == (mux == "i2c5"), "IMU package/DTB mismatch")
+    devices = ["vop", "hdmi0", "route_hdmi0"] if desktop != "none" else []
+    devices.extend(["sdhci", "sdmmc"])
+    if mux == "base":
+        devices.append("gmac1")
+    elif mux == "i2c5":
+        devices.extend(["can1", "i2c5"])
+    else:
+        devices.append("uart1")
+    if mux != "base" and "rk-camio-csi-isp30" in installed:
+        require("camera-iq-ov13855" in installed, "missing MiniCore camera IQ")
+        devices.extend(["ov13855_cam1", "csi2_dphy0", "mipi2_csi2", "rkisp0"])
+    if "rockchip-gpu-firmware" in installed:
+        devices.append("gpu")
+    for label in devices:
+        node = subprocess.check_output(["fdtget", board, "/__symbols__", label], text=True).strip()
+        require(subprocess.check_output(["fdtget", board, node, "status"], text=True).strip() == "okay",
+                "disabled DT node: " + label)
+    if mux == "i2c5":
+        bus = subprocess.check_output(["fdtget", board, "/__symbols__", "i2c5"], text=True).strip()
+        sensor = bus + "/imu@68"
+        require(subprocess.check_output(["fdtget", board, sensor, "compatible"], text=True).strip()
+                == "invensense,icm45686", "I2C5 IMU")
+        require(subprocess.check_output(["fdtget", "-d", "okay", board, sensor, "status"],
+                                        text=True).strip() == "okay", "disabled I2C5 IMU")
 
 
 def main():
@@ -786,7 +827,7 @@ def main():
         for path in paths.values():
             require(b"Type: regular" in inspect(boot, "stat " + path), path)
         config_text = inspect(boot, "cat /config-" + rel).decode()
-        profile = check_kernel(rel, config_text, metadata.get("kernel"))
+        profile = check_kernel(rel, config_text, metadata.get("kernel"), CM5["soc_family"])
         require(inspect(root, "cat /lib/modules/" + rel + "/modules.dep") or
                 inspect(root, "cat /usr/lib/modules/" + rel + "/modules.dep"), "module index")
         dtb = inspect(boot, "cat " + paths["fdt"])
@@ -816,12 +857,12 @@ def main():
                 "missing timesyncd polling policy")
         if info and info["account"]:
             check_home(root, info["account"], info["models"], info.get("calibration"))
-        check_models(root, installed)
+        check_models(root, installed, CM5["model_platform"])
         print("Filesystem UUIDs (BOOT, ROOTFS):", bootid, rootid)
         print("ROOTFS PARTUUID:", parts[2][3])
         mux = paths["fdt"].split("/")[4]
+        check_cm5_metadata(metadata, machine, mux, profile)
         board_id = machine if mux == "base" else f"{machine}-{mux}"
-        require(("roboforge-cm5-imu" in installed) == (mux == "i2c5"), "IMU package/DTB mismatch")
         series = ".".join(rel.split(".")[:2])
         for pkg in ("u-boot-menu", "initramfs-tools", "linux-image-" + rel,
                     f"linux-dtb-{board_id}-{rel}",
@@ -845,31 +886,7 @@ def main():
                       args.desktop, args.autologin, host_public)
         if args.access:
             check_access(root, installed, args.access[0], Path(args.access[1]))
-        devices = ["vop", "hdmi0", "route_hdmi0"] if args.desktop != "none" else []
-        devices.extend(["sdhci", "sdmmc"])
-        if mux == "base":
-            devices.append("gmac1")
-        elif mux == "i2c5":
-            devices.extend(["can1", "i2c5"])
-        else:
-            devices.append("uart1")
-        if mux != "base" and "rk-camio-csi-isp30" in installed:
-            require("camera-iq-ov13855" in installed, "missing MiniCore camera IQ")
-            devices.extend(["ov13855_cam1", "csi2_dphy0", "mipi2_csi2", "rkisp0"])
-        if "rockchip-gpu-firmware" in installed:
-            devices.append("gpu")
-        board = exports / Path(paths["fdt"]).name
-        for label in devices:
-            node = subprocess.check_output(["fdtget", board, "/__symbols__", label], text=True).strip()
-            require(subprocess.check_output(["fdtget", board, node, "status"], text=True).strip() == "okay",
-                    "disabled DT node: " + label)
-        if mux == "i2c5":
-            bus = subprocess.check_output(["fdtget", board, "/__symbols__", "i2c5"], text=True).strip()
-            sensor = bus + "/imu@68"
-            require(subprocess.check_output(["fdtget", board, sensor, "compatible"], text=True).strip()
-                    == "invensense,icm45686", "I2C5 IMU")
-            require(subprocess.check_output(["fdtget", "-d", "okay", board, sensor, "status"],
-                                            text=True).strip() == "okay", "disabled I2C5 IMU")
+        check_cm5_devices(exports / Path(paths["fdt"]).name, mux, installed, desktop)
         if args.mdns:
             label = args.mdns.encode()
             require(inspect(root, "cat /etc/hostname").strip() == label, "system hostname")

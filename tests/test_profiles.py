@@ -30,12 +30,29 @@ class Profiles(unittest.TestCase):
 
     def test_kernel_and_preemption(self):
         rel = "6.12.69-rf-rk3588-standard"
-        self.assertEqual(verify.check_kernel(rel, "CONFIG_PREEMPT=y", rel), "standard")
+        self.assertEqual(verify.check_kernel(rel, "CONFIG_PREEMPT=y", rel, "rk3588"), "standard")
         rt = rel.replace("standard", "rt")
-        self.assertEqual(verify.check_kernel(rt, "CONFIG_PREEMPT_RT=y", rt), "rt")
+        self.assertEqual(verify.check_kernel(rt, "CONFIG_PREEMPT_RT=y", rt, "rk3588"), "rt")
         for name, config, expected in ((rel, "CONFIG_PREEMPT_RT=y", rel), (rt, "", rt), (rel, "", rt)):
             with self.assertRaises(ValueError):
-                verify.check_kernel(name, config, expected)
+                verify.check_kernel(name, config, expected, "rk3588")
+
+    def test_kernel_family_and_delivery(self):
+        for mode, config in (("standard", "CONFIG_PREEMPT=y"), ("rt", "CONFIG_PREEMPT_RT=y")):
+            rel = "6.12.69-rf-rk3576-" + mode
+            self.assertEqual(verify.check_kernel(rel, config, rel, "rk3576"), mode)
+            with self.assertRaises(ValueError):
+                verify.check_kernel(rel, config, rel, "rk3588")
+        legacy = dict(dtb="rk3588s-orangepi-cm5-minicore.dtb")
+        info = dict(legacy, soc_family="rk3588", soc="rk3588s", som="orangepi-cm5",
+                    model_platform="rk3588", bsp_variant="uart1", kernel_profile="rt")
+        for record in (legacy, info):
+            verify.check_cm5_metadata(record, MINI, "uart1", "rt")
+        for record in (dict(legacy, soc="rk3588s"), dict(info, soc="rk3576"),
+                       dict(info, bsp_variant="i2c5"), dict(info, kernel_profile="standard"),
+                       dict(info, model_platform="rk3576"), dict(info, dtb="wrong.dtb")):
+            with self.assertRaises(ValueError):
+                verify.check_cm5_metadata(record, MINI, "uart1", "rt")
 
     def test_shared_inventory_and_identity(self):
         packages = set("sshd-regen-keys network-manager avahi-daemon libnss-mdns proxy-manager "
@@ -234,18 +251,18 @@ class Profiles(unittest.TestCase):
                                          "sha256": hashlib.sha256(payload).hexdigest()}}}).encode()
         with patch.object(verify, "inspect", return_value=meta.replace(b"2.5.0", b"2.3.2")):
             with self.assertRaisesRegex(ValueError, "manifest"):
-                verify.check_models("fs", {"rkrobot-yolo-model": "1.0"})
+                verify.check_models("fs", {"rkrobot-yolo-model": "1.0"}, "rk3588")
         version = "1.0+r1." + hashlib.sha256(meta).hexdigest()[:12]
         with patch.object(verify, "inspect", return_value=meta), patch.object(verify.subprocess, "Popen") as proc:
             reader = proc.return_value.__enter__.return_value
             reader.wait.return_value = 0
             reader.stdout = io.BytesIO(payload)
-            verify.check_models("fs", {"rkrobot-yolo-model": version})
+            verify.check_models("fs", {"rkrobot-yolo-model": version}, "rk3588")
             reader.stdout = io.BytesIO(payload[::-1])
             with self.assertRaisesRegex(ValueError, "payload mismatch"):
-                verify.check_models("fs", {"rkrobot-yolo-model": version})
+                verify.check_models("fs", {"rkrobot-yolo-model": version}, "rk3588")
             with self.assertRaisesRegex(ValueError, "revision"):
-                verify.check_models("fs", {"rkrobot-yolo-model": "1.0"})
+                verify.check_models("fs", {"rkrobot-yolo-model": "1.0"}, "rk3588")
 
     def test_user_workspace(self):
         owner = b"Type: directory Mode: 0700 User: 1001 Group: 1010"

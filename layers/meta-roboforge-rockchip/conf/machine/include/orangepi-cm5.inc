@@ -3,6 +3,7 @@ require conf/machine/include/rk3588s.inc
 require conf/machine/include/rockchip-board.inc
 
 MACHINEOVERRIDES =. "orangepi-cm5:"
+RF_SOM = "orangepi-cm5"
 MACHINE_SERIAL = "ttyFIQ0"
 BAUDRATE_TTY = "1500000"
 U_BOOT_CONFIG = "orangepi-cm5-rk3588s_defconfig"

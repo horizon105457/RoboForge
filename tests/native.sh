@@ -139,12 +139,15 @@ for product in "${products[@]}"; do
     expect "$metadata" 'MACHINE="orangepi-cm5-base"'
     expect "$metadata" 'RF_SOC_FAMILY="rk3588"'
     expect "$metadata" 'RF_SOC="rk3588s"'
+    expect "$metadata" 'RF_SOM="orangepi-cm5"'
     expect "$metadata" 'linux-dtb-orangepi-cm5-base-6.12.69-rf-rk3588-rt'
     expect "$metadata" 'initramfs-tools'
     expect "$metadata" 'RF_UBOOT_POLICY="standard"'
     expect "$metadata" 'RF_TIMEZONE="UTC"'
     expect "$metadata" 'RF_LOCALE="C.UTF-8"'
     expect "$metadata" 'BB_STRICT_CHECKSUM="1"'
+    meta=$(./build.sh show "$product" linux-rockchip-meta)
+    expect "$meta" 'DEBIAN_PROVIDES="roboforge-board-boot, rockchip-rga-abi (= 1.3.13)"'
     dtb=$(./build.sh show "$product" linux-dtb-rockchip)
     expect "$dtb" 'RF_DTS_FILES="cm5-core/*.dtsi cm5-base/*"'
     [[ $dtb != *rfminicore* ]]

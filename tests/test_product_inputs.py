@@ -107,6 +107,10 @@ class ProductInputs(unittest.TestCase):
     def test_public_provenance(self):
         header = 'RF_FEATURES = "ros2"\n'
         origin = p.provenance("test-builder", header)
+        self.assertNotIn("bsp", p.provenance("test-builder", header, "kas/cm5.yml"))
+        mini = p.provenance("test-builder", header, "kas/minicore.yml")
+        pinned = p.load_yaml(p.ROOT / "kas/minicore.yml")["repos"]["minicore"]["commit"]
+        self.assertEqual(mini["bsp"], {"minicore": pinned})
         self.assertEqual(origin, p.provenance("test-builder", header +
                          'RF_NETWORK_PROFILES = "/work/local/test"\nRF_PASSWORD_FILE = "secret.hash"'))
         self.assertNotEqual(origin["config_sha256"], p.provenance("test-builder", "")["config_sha256"])

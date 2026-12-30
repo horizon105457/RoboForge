@@ -1,5 +1,9 @@
 # Integration decisions
 
+- Keep [ARM64 SoC support](platform-architecture.md) separate from carrier wiring.
+  SoC metadata selects compatible implementations. Recipes own driver
+  versions and ABI checks. Preemption does not select CPU isolation.
+
 - Product recipes combine board selection and software overlays. Resolve
   `extends` in order, then apply local values. Maps merge recursively and
   lists replace previous lists. Review the result with `./build.sh show PRODUCT`.

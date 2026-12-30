@@ -1,5 +1,11 @@
 # Build status
 
+## ARM64 platform work
+
+[RK3576](platform-architecture.md) has standard and RT kernel package checks.
+The generic bootloader has a dry-run plan only. CM5 Base remains the shared
+image target. No additional board or accelerator support is claimed.
+
 ## RC.2 development
 
 See the [governance plan and batch evidence](rc2-governance.md). Current checks cover the host and native metadata. No RC.2 disk build or board result has been recorded.

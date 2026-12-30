@@ -530,7 +530,7 @@ def module_inputs(saved):
     return json.loads(match.group(1))
 
 
-def provenance(builder, header):
+def provenance(builder, header, base=None):
     def git(*args):
         return subprocess.check_output(["git", "-C", ROOT, *args], text=True).strip()
 
@@ -541,13 +541,19 @@ def provenance(builder, header):
             "IMAGE_PREINSTALL:append", "MACHINE"}
     public = sorted(line for line in header.splitlines() if line.partition(" = ")[0] in keys)
     repo = (ROOT / ".git").exists()
-    return {
+    origin = {
         "integration": git("rev-parse", "HEAD") if repo else None,
         "dirty": bool(git("status", "--porcelain")) if repo else None,
         "builder": builder,
         "isar": load_yaml(ROOT / "kas/base.yml")["repos"]["isar"]["commit"],
         "config_sha256": hashlib.sha256("\n".join(public).encode()).hexdigest(),
     }
+    # Record only pinned revisions of board layers, never paths or URLs.
+    if base:
+        for name, layer in load_yaml(ROOT / base).get("repos", {}).items():
+            if name not in ("roboforge", "isar") and re.fullmatch("[0-9a-f]{40}", layer.get("commit", "")):
+                origin.setdefault("bsp", {})[name] = layer["commit"]
+    return origin
 
 
 def render(path, output, previous=None, action="local", builder=None):
@@ -566,7 +572,7 @@ def render(path, output, previous=None, action="local", builder=None):
                      r'^RF_NM_NETWORK_ACCESS_CONFIG = "/work/config/network/example.yaml"', header, re.M):
             print("Public development credentials inherited. Isolate the network and replace them "
                   "before deployment.", file=sys.stderr)
-        headers["rf_job"] = "RF_PROVENANCE = '" + json.dumps(provenance(builder, header)) + "'\n"
+        headers["rf_job"] = "RF_PROVENANCE = '" + json.dumps(provenance(builder, header, base)) + "'\n"
     if previous and overlay != saved:
         raise ValueError("product changed since build")
     if not previous:

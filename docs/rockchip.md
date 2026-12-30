@@ -91,7 +91,9 @@ have their own source and redistribution requirements.
 | [horizon105457/u-boot](https://github.com/horizon105457/u-boot) | `rk35xx-cm5` | [u-boot-rockchip](../layers/meta-roboforge-rockchip/recipes-bsp/u-boot/u-boot-rockchip_2024.01.bb) |
 | [radxa/rkbin](https://github.com/radxa/rkbin) | `master` | [rkbin-rk3588](../layers/meta-roboforge-rockchip/recipes-bsp/rkbin/rkbin-rk3588_1.0.bb) |
 
-Standard and RT share one Linux revision and driver series. The [RK3588 family include](../layers/meta-roboforge-rockchip/conf/machine/include/rk3588-family.inc) pins the Linux and U-Boot commits for both the recipes and the delivery record. The Linux
+Standard and RT share one Linux revision and driver series. The [common include](../layers/meta-roboforge-rockchip/conf/machine/include/rockchip-common.inc)
+pins Linux. The [RK3588 family include](../layers/meta-roboforge-rockchip/conf/machine/include/rk3588-family.inc)
+pins U-Boot and RKBin. See the [ARM64 validation scope](platform-architecture.md). The Linux
 recipe has no carrier fetch. The CM5 boot patch extends the native defconfig
 and SPL boot order. The [DTB recipe](../layers/meta-roboforge-rockchip/recipes-kernel/linux/linux-dtb-rockchip_6.12.69.bb)
 combines the common files with only the selected carrier. The imager uses

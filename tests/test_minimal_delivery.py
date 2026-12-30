@@ -9,7 +9,7 @@ import tempfile
 import unittest
 
 from scripts.product import ROOT
-from verify_sdmmc import boot_paths
+from verify_sdmmc import boot_paths, check_kernel
 
 
 LINUX = ROOT / "layers/meta-roboforge-rockchip/recipes-kernel/linux"
@@ -28,6 +28,34 @@ def sha256(path):
         for block in iter(lambda: stream.read(1 << 20), b""):
             digest.update(block)
     return digest.hexdigest()
+
+
+class RK3576Kernel(unittest.TestCase):
+    @unittest.skipUnless(os.getenv("RF_RK3576_DEB"), "set RF_RK3576_DEB to a trusted kernel package")
+    def test_kernel(self):
+        deb = Path(os.environ["RF_RK3576_DEB"]).resolve(strict=True)
+        meta = Parser().parsestr(subprocess.check_output(["dpkg-deb", "-f", deb], text=True))
+        self.assertEqual(meta["Architecture"], "arm64")
+        self.assertRegex(meta["Package"], r"^linux-image-6\.12\.69-rf-rk3576-(standard|rt)$")
+        release = meta["Package"].removeprefix("linux-image-")
+        self.assertIn("linux-dtb-" + release, meta["Depends"].split(", "))
+        with tempfile.TemporaryDirectory() as tmp:
+            root = Path(tmp)
+            subprocess.run(["dpkg-deb", "-x", deb, root], check=True)
+            kernel, = (root / "boot").glob("vmlinuz-*")
+            self.assertEqual(kernel.name, "vmlinuz-" + release)
+            with kernel.open("rb") as stream:
+                self.assertEqual(stream.read(60)[56:], b"ARM\x64")
+            config = (root / "boot" / ("config-" + release)).read_text()
+            profile = check_kernel(release, config, release, "rk3576")
+            symbols = set(config.splitlines())
+            if profile == "standard":
+                self.assertIn("CONFIG_PREEMPT_VOLUNTARY=y", symbols)
+            for symbol in ("ARM64", "ARCH_ROCKCHIP", "ROCKCHIP_PM_DOMAINS", "PINCTRL_ROCKCHIP",
+                           "ARM_ROCKCHIP_CPUFREQ", "PHY_ROCKCHIP_NANENG_COMBO_PHY"):
+                self.assertIn(f"CONFIG_{symbol}=y", symbols, symbol)
+            self.assertNotRegex(config, r"(?m)^CONFIG_ROCKCHIP_RKNPU3?=[ym]$")
+            self.assertTrue((root / "lib/modules" / release / "modules.dep").stat().st_size)
 
 
 class BootPolicy(unittest.TestCase):
@@ -104,7 +132,8 @@ class MinimalPackages(unittest.TestCase):
 
         self.assertEqual(set(field(META, "Depends").split(", ")),
                          {KERNEL, DTB, "initramfs-tools", "u-boot-menu"})
-        self.assertEqual(field(META, "Provides"), "roboforge-board-boot")
+        self.assertEqual(set(field(META, "Provides").split(", ")),
+                         {"roboforge-board-boot", "rockchip-rga-abi (= 1.3.13)"})
         self.assertIn("roboforge-board-boot", field(META, "Conflicts").split(", "))
         self.assertEqual(field(DTB, "Provides"), "linux-dtb-" + RELEASE)
         self.assertIn(field(DTB, "Provides"), field(KERNEL, "Depends").split(", "))
