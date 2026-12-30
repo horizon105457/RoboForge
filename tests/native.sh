@@ -101,7 +101,7 @@ if [[ ${1:-all} == all ]]; then
         [[ $metadata != *roboforge-cm5-realtime* ]]
         ./build.sh fixture plan yr7635-isolated
         metadata=$(./build.sh fixture show yr7635-npu)
-        for item in 'RF_NPU_STACK="rknpu2"' 'RF_MODEL_PLATFORM="rk3576"' rockchip-npu-access \
+        for item in 'RF_NPU_STACK="rknpu2"' 'RF_MODEL_PLATFORM="rk3576"' 'RF_NPU_CORES="2"' rockchip-npu-access \
                     rockchip-rknn-runtime rockchip-rknn-lite2 rockchip-rknn-dev rockchip-rkllm rockchip-rkllm-dev; do
             expect "$metadata" "$item"
         done
@@ -219,7 +219,7 @@ for product in "${products[@]}"; do
         [[ $metadata != *ros-jazzy* && $metadata != *docker.io* && $metadata != *rkrobot-yolo* && $metadata != *telemetry-agent* ]]
     else
         expect "$metadata" 'RF_HOME_MODELS="1"'
-        for item in 'RF_ISP="isp30"' 'RF_GPU_STACK="panthor"' 'RF_NPU_STACK="rknpu2"' \
+        for item in 'RF_ISP="isp30"' 'RF_NPU_CORES="3"' 'RF_GPU_STACK="panthor"' 'RF_NPU_STACK="rknpu2"' \
                     'RF_MODEL_PLATFORM="rk3588"' rockchip-rknn-runtime rockchip-rkllm rockchip-rga-dev; do
             expect "$metadata" "$item"
         done

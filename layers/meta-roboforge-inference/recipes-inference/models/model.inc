@@ -27,6 +27,10 @@ python () {
     target = d.getVar("RF_MODEL_PLATFORM")
     if not target or meta.get("platform") != target or meta.get("runtime") != d.getVar("MODEL_RUNTIME"):
         bb.fatal("Incompatible platform or runtime in %s" % manifest)
+    cores = meta.get("npu_cores")
+    limit = 1 if d.getVar("MODEL_KIND") == "yolo" else int(d.getVar("RF_NPU_CORES") or 0)
+    if type(cores) is not int or not 1 <= cores <= limit:
+        bb.fatal("Incompatible NPU core count in %s" % manifest)
     digest = hashlib.sha256(raw).hexdigest()
     d.setVar("MODEL_MANIFEST_SHA256", digest)
     d.setVar("CHANGELOG_V", "%s+r%d.%s" % (d.getVar("PV"), rev, digest[:12]))

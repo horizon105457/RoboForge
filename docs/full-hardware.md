@@ -93,3 +93,10 @@ CM5 Base、MiniCore V2 和 YR7635 同等纳入每批适用的检查。MiniCore V
 - [YR7635 通用 CamIO 用例](../tests/fixtures/recipes/yr7635-camio.yml)显式选择发布、预览、SCAM、Camera API 开发包。仅在这个测试配置中放开 CamIO 的机器范围。沿用已发布的 51c925e。两个 CM5 full 保留 rk-camio-full 和 ISP30。仅 MiniCore V2 选择 camera-iq-ov13855。三板 show/plan 通过，主机 186 项中 164 项通过，22 项缺可选样本。
 - 在独立快照使用相同有效配置实际构建 YR7635 的 rk-camio 0.6.7 和 UnixFD 1.24.2+r7。两平台单包通过通用依赖检查。发布、预览、SCAM 和 Camera API 不依赖 ISP30 或 RGA 插件。源包同时产出独立的 rk-camio-rga，仍要求 rockchip-rga-abi 1.3.13，YR7635 不选装它。未做整盘安装验收。
 - CamIO 独立候选 ff05da8 将 ioctl 的核心掩码置零，由 6.12 多核驱动按格式、尺寸和内存约束选择可用核心。QEMU AArch64 覆盖 YUY2、连续和分离 NV12、步长、边界、请求、慢客户端与槽位归还。未执行硬件转换或 MPP 编码。保留原有布局限制、内核版本检查和包依赖。RGA2 实际格式、跨 4 GB 地址限制、DMA-BUF 和两代硬件回归仍待验。
+
+## H7 结果
+
+- 独立候选 YOLO f0a0b1b、LLM e721d10 通过主机和 AArch64 交叉编译及 QEMU 测试。两个转换器增加 `--platform rk3576`，旧流程默认 rk3588。工具调用与清单目标一致，9 项模拟转换器测试通过。未转换真实模型。
+- 启动及 `--check` 读取设备树 compatible 的完整条目，rk3588s 和 rk3588 共用模型目标。无可识别目标或两种目标冲突时拒绝。YOLO 单核默认选最后一核，RK3576 为 1，RK3588S 为 2。已有配置显式写 2 时不能挪到 RK3576。LLM 校验转换核数，CPU 亲和性仍独立设置。模拟接口验证了模型平台、核心上限、损坏模型拒绝、视频、Camera API 元数据与服务请求。模拟不证明硬件性能。
+- 复测方法为提供可信的 RF_INFERENCE_DEBS、RF_ARM64_DEPS 和 RF_INFERENCE_CAMERA_DEBS，按需另设 RF_RGA_DEBS。用 RF_INFERENCE_WORKTREE 指向含两个独立副本的父目录，分别设 RF_INFERENCE_PLATFORM=rk3576 或 rk3588，运行 `./build.sh test --require test_inference.InferenceTests.test_inference`。QEMU 使用隔离的 compatible 测试文件。交付检查则取实际导出 DTB。
+- 两个 SoC 的 show 分别公开 RF_NPU_CORES=2 和 3。模型配方校验整数核数及 YOLO 单核约束。用独立合成输入验证 CM5 LLM 三核通过、四核被原生解析拒绝。没有交付权重或启用服务。候选提交仅保存在本地独立仓库，均未替换公共配置。RK3576 的应用和模型入口仍关闭，待可获取版本、安全使用条件与实际单包核验。

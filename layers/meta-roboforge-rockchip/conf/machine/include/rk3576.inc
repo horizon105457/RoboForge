@@ -5,6 +5,7 @@ RF_SOC_FAMILY = "rk3576"
 RF_SOC = "rk3576"
 require conf/machine/include/rockchip-media.inc
 RF_NPU_STACK = "rknpu2"
+RF_NPU_CORES = "2"
 RF_MODEL_PLATFORM = "rk3576"
 RF_GPU_STACK = "panfrost"
 MACHINEOVERRIDES =. "${RF_GPU_STACK}:${RF_NPU_STACK}:"

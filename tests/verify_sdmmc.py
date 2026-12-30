@@ -548,10 +548,14 @@ def vision_smoke(work, libs):
                    cwd=plugins, env=env, check=True, timeout=60)
 
 
-def inference_smoke(root, work, installed, libs):
+def inference_smoke(root, work, installed, libs, board):
     """Load the trusted image's actual ARM64 services without using host models."""
-    loader = ["qemu-aarch64-static", "-E", "LD_BIND_NOW=1", libs / "ld-linux-aarch64.so.1",
-              "--inhibit-cache", "--library-path", libs]
+    dt = work / "dt/sys/firmware/devicetree/base"
+    dt.mkdir(parents=True)
+    values = subprocess.check_output(["fdtget", "-t", "bx", board, "/", "compatible"]).split()
+    (dt / "compatible").write_bytes(bytes(int(v, 16) for v in values))
+    loader = ["qemu-aarch64-static", "-L", work / "dt", "-E", "LD_BIND_NOW=1",
+              libs / "ld-linux-aarch64.so.1", "--inhibit-cache", "--library-path", libs]
     env = dict(PATH=os.environ["PATH"], HOME=str(work), LC_ALL="C",
                GST_PLUGIN_SYSTEM_PATH_1_0="", GST_PLUGIN_PATH_1_0="")
     for pkg in ("rockchip-npu-access", "rockchip-rknn-runtime", "rockchip-rkllm"):
@@ -1117,7 +1121,7 @@ def main():
                 require(status.strip() == "okay", "disabled DT node: " + label)
             vision_smoke(Path(temp), libs)
             if args.inference:
-                inference_smoke(root, Path(temp), installed, libs)
+                inference_smoke(root, Path(temp), installed, libs, board)
         print(menu, fstab, f"Installed: {len(installed)}")
         sha = digest(f, 0, image.stat().st_size)
         if info:

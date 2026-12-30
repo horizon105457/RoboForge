@@ -16,7 +16,7 @@ int rknn_init(rknn_context *ctx, void *data, uint32_t size, uint32_t, rknn_init_
 }
 int rknn_destroy(rknn_context) { return 0; }
 int rknn_set_core_mask(rknn_context, rknn_core_mask mask) {
-    return mask == RKNN_NPU_CORE_2 ? 0 : -1;
+    return mask == EXPECTED_CORE ? 0 : -1;
 }
 int rknn_query(rknn_context, rknn_query_cmd cmd, void *data, uint32_t) {
     if (cmd == RKNN_QUERY_IN_OUT_NUM) {

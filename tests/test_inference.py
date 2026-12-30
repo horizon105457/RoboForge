@@ -185,6 +185,14 @@ class InferenceTests(unittest.TestCase):
                    "--library-path", lib]
             env = dict(os.environ, GST_PLUGIN_SYSTEM_PATH_1_0="", GST_PLUGIN_PATH_1_0="",
                        GST_REGISTRY=str(root / "registry.bin"))
+            self.platform = os.environ.get("RF_INFERENCE_PLATFORM", "rk3588")
+            self.assertIn(self.platform, ("rk3576", "rk3588"))
+            self.cores = 2 if self.platform == "rk3576" else 3
+            soc = "rk3588s" if self.platform == "rk3588" else self.platform
+            dt = root / "dt/sys/firmware/devicetree/base"
+            dt.mkdir(parents=True)
+            (dt / "compatible").write_bytes(f"vendor,board\0rockchip,{soc}\0".encode())
+            emu[1:1] = ["-L", root / "dt"]
             camera = os.environ.get("RF_INFERENCE_CAMERA_DEBS")
             if camera:
                 extract(Path(camera), "*/rkrobot-camera-dev")
@@ -246,7 +254,7 @@ class InferenceTests(unittest.TestCase):
         bundle.mkdir()
         payload = bundle / artifact
         manifest = bundle / "manifest.json"
-        data = dict(model="fixture", platform="rk3588", dtype=dtype, runtime=runtime, npu_cores=1,
+        data = dict(model="fixture", platform=self.platform, dtype=dtype, runtime=runtime, npu_cores=1,
                     artifacts={artifact: dict(bytes=3, sha256=hashlib.sha256(b"abc").hexdigest())})
         if artifact == "model.rknn":
             data.update(format="xywh-class-scores", labels=["test"])
@@ -265,6 +273,8 @@ class InferenceTests(unittest.TestCase):
         payload.write_bytes(b"abc")
         verify(True)
         verify(False, platform="other")
+        verify(False, platform="rk3588" if self.platform == "rk3576" else "rk3576")
+        verify(False, npu_cores=self.cores + 1)
         verify(False, runtime="wrong")
         verify(False, npu_cores=0)
         if artifact == "model.rknn":
@@ -282,7 +292,8 @@ class InferenceTests(unittest.TestCase):
     def check_programs_offline(self, root, emu, env, extract):
         stub = root / "fixture.so"
         subprocess.run(["aarch64-linux-gnu-g++", "-std=c++17", "-shared", "-fPIC", "-Wall",
-                        "-Werror", "-I" + str(root / "usr/include"), "tests/inference/fixture.cpp",
+                        "-Werror", "-I" + str(root / "usr/include"), f"-DEXPECTED_CORE=RKNN_NPU_CORE_{self.cores - 1}",
+                        "tests/inference/fixture.cpp",
                         "-o", stub], check=True)
         guest = [*emu, "--preload", stub]
         ppm = root / "red.ppm"
@@ -297,6 +308,11 @@ class InferenceTests(unittest.TestCase):
                                                env=env, timeout=15).splitlines()
             self.assertIn(f"frame_stride={stride}", settings)
             self.assertIn(f"pipeline_configured={configured}", settings)
+            self.assertIn(f"core={self.cores - 1}", settings)
+        invalid = subprocess.run([*detect, "--core", str(self.cores)], text=True, env=env,
+                                 capture_output=True, timeout=15)
+        self.assertEqual(invalid.returncode, 1)
+        self.assertTrue(invalid.stderr)
         result = subprocess.check_output(detect, text=True, env=env, timeout=15)
         self.assertEqual(json.loads(result)["detections"], [
             {"class": "test", "score": 0.875, "xyxy": [80, 90, 120, 150]}])

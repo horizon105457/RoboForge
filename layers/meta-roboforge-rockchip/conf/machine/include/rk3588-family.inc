@@ -5,6 +5,7 @@ RF_SOC_FAMILY = "rk3588"
 require conf/machine/include/rockchip-media.inc
 RF_GPU_STACK = "panthor"
 RF_NPU_STACK = "rknpu2"
+RF_NPU_CORES = "3"
 RF_MODEL_PLATFORM = "rk3588"
 RF_ISP = "isp30"
 MACHINEOVERRIDES =. "${RF_GPU_STACK}:${RF_NPU_STACK}:"
