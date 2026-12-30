@@ -125,7 +125,15 @@ CameraPackages 的 test_camera_payloads、test_camio_dependencies、test_generic
 419 项计划。主机 165 项通过，23 项缺可选样本。
 
 本批确认 CSI 及元包可构建。共享版本尚不含 ISP39 包装，公开 full 继续在取源前拒绝
-YR7635。RK3576 完整安装仍受 F2 限制。传感器、IQ、3A 和实际取流未验收。
+YR7635。传感器、IQ、3A 和实际取流未验收。
+
+F2 修订后，复核两套九包及 ISP39 运行库，摘要与原样本一致。用 1,725 个本地
+Noble arm64/all 包建立只读索引，每次只加入对应平台的内核、DTB、元包、相机、
+AIQ、GStreamer Rockchip、MPP 和 RGA 包。指定空 dpkg 状态、独立源和 lists，
+用 `apt-get --simulate --no-download --no-install-recommends install rk-camio-full 内核元包名`
+分别解出 379 包。CM5 Base 选 ISP30，YR7635 选 ISP39。两平台移除 ABI 或改为
+1.3.12 均拒绝。YR7635 换入旧 r9 内核也被拒绝，单独选择模拟 0.6.7 的插件时命中
+Breaks。负例只修改隔离索引或换用旧单包。范围限于上述依赖，未安装完整 Full。
 
 ## F4 候选联调
 
