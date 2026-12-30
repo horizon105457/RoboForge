@@ -120,6 +120,10 @@ for product in "${products[@]}"; do
         expect "$metadata" "$item"
     done
     expect "$metadata" 'MACHINE="orangepi-cm5-base"'
+    expect "$metadata" 'RF_SOC_FAMILY="rk3588"'
+    expect "$metadata" 'RF_SOC="rk3588s"'
+    expect "$metadata" 'linux-dtb-orangepi-cm5-base-6.12.69-rf-rk3588-rt'
+    expect "$metadata" 'initramfs-tools'
     expect "$metadata" 'RF_UBOOT_POLICY="standard"'
     expect "$metadata" 'RF_TIMEZONE="UTC"'
     expect "$metadata" 'RF_LOCALE="C.UTF-8"'

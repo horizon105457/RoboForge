@@ -1,5 +1,6 @@
 # SPDX-License-Identifier: GPL-3.0-or-later
 require conf/machine/include/rk3588s.inc
+require conf/machine/include/rockchip-board.inc
 
 MACHINEOVERRIDES =. "orangepi-cm5:"
 MACHINE_SERIAL = "ttyFIQ0"
