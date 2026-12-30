@@ -42,10 +42,16 @@ class CameraPackages(unittest.TestCase):
         for language in ("c", "cpp"):
             self.assertTrue((prefix / f"lib/libscam_interfaces__rosidl_typesupport_{language}.so").is_file())
 
+    def full_provider(self, deploy):
+        meta, = deploy.glob("rk-camio-csi-*/rk-camio-full_*_arm64.deb")
+        self.assertIn(meta.parent.name, ("rk-camio-csi-isp30", "rk-camio-csi-isp39"))
+        return meta
+
     def test_camera_payloads(self):
         """Inspect the exact deliverables, including maintainer scripts and ELF imports."""
         native = Path(os.environ["RF_CAMERA_DEBS"]).resolve()
-        recipes = dict.fromkeys(("rk-camio", "rk-camio-csi-isp30", "gstreamer1.0-rkrobot-unixfd"), native)
+        csi = self.full_provider(native).parent.name
+        recipes = dict.fromkeys(("rk-camio", csi, "gstreamer1.0-rkrobot-unixfd"), native)
         if "RF_CAMERA_ROS_DEBS" in os.environ:
             recipes["rkrobot-usb-camera-ros"] = Path(os.environ["RF_CAMERA_ROS_DEBS"]).resolve()
         retired = re.compile(rb"org\.rkrobot\.Camera1|rkrobot_camera1_|rkrobot_camera_receiver_|"
@@ -93,7 +99,7 @@ class CameraPackages(unittest.TestCase):
         gst = lib + "gstreamer-1.0/"
         self.assertNotIn(gst + "libgstunixfd.so", owners)
         self.assertEqual(owners[gst + "libgstrkrobotunixfd.so"], "gstreamer1.0-rkrobot-unixfd")
-        self.assertEqual(owners[lib + "camio/platform.so"], "rk-camio-csi-isp30")
+        self.assertEqual(owners[lib + "camio/platform.so"], csi)
         self.assertEqual(owners[lib + "librkrobot-camera-api.so.3"], "librkrobot-camera-api3")
         self.assertEqual(owners["usr/share/doc/rkrobot-camera-api/examples/receive.cpp"], "rkrobot-camera-dev")
         for suffix in ("socket", "service"):
@@ -105,12 +111,16 @@ class CameraPackages(unittest.TestCase):
 
     def test_camio_dependencies(self):
         deploy = Path(os.environ["RF_CAMERA_DEBS"]).resolve()
-        meta, = (deploy / "rk-camio-csi-isp30").glob("rk-camio-full_*_arm64.deb")
+        meta = self.full_provider(deploy)
+        csi = meta.parent.name
         deps = subprocess.check_output(["dpkg-deb", "-f", meta, "Depends"], text=True)
-        for part in ("rk-camio", "rk-camio-preview", "rk-camio-rga", "rkrobot-scam-source", "rk-camio-csi-isp30"):
+        version = subprocess.check_output(["dpkg-deb", "-f", meta, "Version"], text=True).strip()
+        self.assertIn(f"{csi} (= {version})", deps)
+        self.assertEqual(deps.count("rk-camio-csi-"), 1)
+        for part in ("rk-camio", "rk-camio-preview", "rk-camio-rga", "rkrobot-scam-source"):
             self.assertIn(part, [dep.split()[0] for dep in deps.split(",")])
         self.assertNotIn("rkrobot-camera-dev", deps)
-        self.check_dependencies(deploy, ("rk-camio-csi-isp30",))
+        self.check_dependencies(deploy, (csi,))
 
     def test_generic_dependencies(self):
         deploy = Path(os.environ["RF_CAMERA_DEBS"]).resolve()
@@ -120,16 +130,22 @@ class CameraPackages(unittest.TestCase):
 
     def check_dependencies(self, deploy, packages):
         for name in packages:
-            recipe = name if name in ("gstreamer1.0-rkrobot-unixfd", "rk-camio-csi-isp30") else "rk-camio"
+            recipe = name if name.startswith(("gstreamer1.0-", "rk-camio-csi-")) else "rk-camio"
             folder = deploy / recipe
             deb, = folder.glob(name + "_*_arm64.deb")
             contents = subprocess.check_output(["dpkg-deb", "-c", deb], text=True)
             self.assertNotIn("/usr/libexec/rkrobot-tests/", contents)
             depends = subprocess.check_output(["dpkg-deb", "-f", deb, "Depends"], text=True)
             self.assertNotRegex(depends, r"(^|[ ,|])rkrobot-camera([ ,|]|$)")
-            if name == "rk-camio-csi-isp30":
-                self.assertIn("rockchip-rkaiq-runtime (>= 6.33.0)", depends)
-                self.assertIn("rockchip-rkaiq-runtime (<< 6.33.1~)", depends)
+            if name.startswith("rk-camio-csi-"):
+                runtime = "rockchip-rkaiq-runtime"
+                if name == "rk-camio-csi-isp39":
+                    runtime = "rockchip-rkaiq-isp39-runtime"
+                    conflicts = subprocess.check_output(["dpkg-deb", "-f", deb, "Conflicts"], text=True)
+                    self.assertIn("rk-camio-csi-isp30", conflicts)
+                self.assertIn(f"{runtime} (>= 6.33.0)", depends)
+                self.assertIn(f"{runtime} (<< 6.33.1~)", depends)
+                self.assertNotIn("rockchip-rkaiq", depends.replace(runtime, ""))
             else:
                 self.assertNotRegex(depends, "rkaiq|rk-camio-csi|rk-camio-full")
                 if name != "rk-camio-rga":

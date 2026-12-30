@@ -69,3 +69,21 @@ CamIO 显式选通用包、预览、SCAM 和开发头，与 H6 用例一致。�
 - **尚未放行 RK3576 的 RGA 依赖**。按 H10 约定，在实板复核双核选择、裁剪缩放
   像素、不同 DMA-BUF 分配器的地址约束、重复导入释放和异常退出之前，保留插件
   版本要求及内核元包边界。F3 可以验证 CSI 单包，不能宣称 Full 根文件系统可安装。
+
+## F3 相机包
+
+[ISP39 配方](../layers/meta-roboforge-camera/recipes-camera/integration/rk-camio-csi-isp39_0.1.bb)
+复用 camio.inc，限定 rk3576 与 isp39。在隔离快照中，CamIO `3548d40` 提供
+0.6.8、ISP39 0.1+r2 和对应的 rk-camio-full。ISP30 保持 0.1+r13。
+ISP39 的 Full 元包要求通用包至少 0.6.8，防止混入指定 RGA3 核心的旧版本。
+两个平台的同名元包须随各自的部署目录交付，禁止合并到同一 APT 包集合。
+
+两个 CSI 目标均通过 95 项原生任务。构建中磁盘保护暂停派发，临时空间释放后
+从已完成任务续跑，未调低保护阈值。每平台 9 个相机包通过组件 check-debs.sh、
+CameraPackages 的 test_camera_payloads、test_camio_dependencies、test_generic_dependencies。
+另验证 ISP39Packages 的 AIQ 头文件与运行库。复测时 RF_CAMERA_DEBS 只传入一个平台的目录。
+公共输入回归为两块 CM5 的 full 和 YR7635 通用相机用例，分别通过 494、533、
+419 项计划。主机 165 项通过，23 项缺可选样本。
+
+本批确认 CSI 及元包可构建。共享版本尚不含 ISP39 包装，公开 full 继续在取源前拒绝
+YR7635。RK3576 完整安装仍受 F2 限制。传感器、IQ、3A 和实际取流未验收。
