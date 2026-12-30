@@ -27,6 +27,10 @@
 !/kas/base.yml
 !/kas/noble.yml
 !/kas/cm5.yml
+!/kas/rockchip.yml
+!/config/boards/include/
+/config/boards/include/*
+!/config/boards/include/orangepi-cm5.yml
 !/kas/minicore.yml
 
 # External BSP checkout managed by kas.

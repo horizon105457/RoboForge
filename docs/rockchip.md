@@ -10,8 +10,8 @@ and selects any additional repositories and layers. A machine can use
 `require` to reuse SoC and board configuration, while a layer can supply
 machine overrides, recipes and `.bbappend` files at any level.
 
-The [MiniCore board](../config/boards/orangepi-cm5-minicore-v2.yml) reuses
-CM5 settings. Its [kas file](../kas/minicore.yml) adds a pinned private
+The [MiniCore board](../config/boards/orangepi-cm5-minicore-v2.yml) and Base inherit
+[the same CM5 settings](../config/boards/include/orangepi-cm5.yml) independently. Its [kas file](../kas/minicore.yml) adds a pinned private
 layer under `layers/meta-minicore`. The machine requires the CM5 include.
 A DTB append adds the selected DTS and Kbuild via `FILESEXTRAPATHS`,
 `SRC_URI` and `RF_DTS_FILES`. The common recipe retains the CM5 core DTSIs.

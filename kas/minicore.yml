@@ -3,7 +3,7 @@ header:
   version: 23
   includes:
     - repo: roboforge
-      file: kas/cm5.yml
+      file: kas/rockchip.yml
 
 machine: orangepi-cm5-minicore-v2
 repos:

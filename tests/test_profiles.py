@@ -274,6 +274,15 @@ class Profiles(unittest.TestCase):
             with self.assertRaisesRegex(ValueError, ".local/bin"):
                 verify.check_home(None, "operator", True)
 
+    def test_carriers_share_only_the_module(self):
+        for name in ("orangepi-cm5-base", MINI):
+            data = yaml.safe_load((ROOT / f"config/boards/{name}.yml").read_text())
+            self.assertEqual(data["extends"], ["include/orangepi-cm5.yml"])
+            kas = yaml.safe_load((ROOT / data["kas"]).read_text())
+            self.assertEqual(kas["machine"], name)
+            self.assertEqual(kas["header"]["includes"][0]["file"], "kas/rockchip.yml")
+        self.assertNotIn("machine", yaml.safe_load((ROOT / "kas/rockchip.yml").read_text()))
+
     def test_default_board_is_self_contained(self):
         for product in ("minimal", "full"):
             base, cfg = resolve(ROOT / f"config/products/{product}.yml")

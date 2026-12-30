@@ -1,5 +1,5 @@
 # SPDX-License-Identifier: GPL-3.0-or-later
-extends: [orangepi-cm5-base.yml]
+extends: [include/orangepi-cm5.yml]
 kas: kas/minicore.yml
 hardware: {imu: true}
 module_extras:
