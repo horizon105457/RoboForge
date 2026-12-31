@@ -405,9 +405,15 @@ class CameraPackages(unittest.TestCase):
                 for name in ("librkrobot-camera-api3", "rkrobot-camera-dev", "rkrobot-scam-source",
                              "rk-camio", "rk-camio-rga", "rk-camio-preview"):
                     extract(deploy / "rk-camio", name)
-                for recipe in ("gstreamer1.0-rkrobot-unixfd", "rk-camio-csi-isp30", "rockchip-rkaiq-runtime"):
+                csi = self.full_provider(deploy).parent.name
+                if csi == "rk-camio-csi-isp39":
+                    runtime = "rockchip-rkaiq-isp39-runtime"
+                    aiq = root / "usr/lib/rkrobot/aiq/isp39/librkaiq.so"
+                else:
+                    runtime = "rockchip-rkaiq-runtime"
+                    aiq = root / "usr/lib/aarch64-linux-gnu/librkaiq.so"
+                for recipe in ("gstreamer1.0-rkrobot-unixfd", csi, runtime):
                     extract(deploy / recipe, recipe)
-                aiq = root / "usr/lib/aarch64-linux-gnu/librkaiq.so"
                 tags = subprocess.check_output(["readelf", "-d", aiq], text=True)
                 self.assertNotRegex(tags, r"\((?:RPATH|RUNPATH)\)")
             extract(cache, "gstreamer1.0-plugins-bad")
